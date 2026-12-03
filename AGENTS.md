@@ -31,9 +31,9 @@ Nothing that lands in the repo or on GitHub says how it was written:
 - `plugin/.claude-plugin/plugin.json` and `gauges/.claude-plugin/plugin.json` carry one version number, the same in both. `npm run test:scripts` holds them equal.
 - Installs follow `main`, but an installed copy updates only when that number changes: a merge without a bump reaches nobody who already has the plugin, and a new install in between gets newer code under the old number.
 - So every PR that changes what ships (anything under `plugin/` or `gauges/` but their tests) bumps the number in both files: the last part for a fix, the middle one for a feature or a drawn change. A PR that changes only docs, tests, scripts or mockups does not.
-- Two open PRs that both bump conflict on the version line: whichever merges second takes the next number.
+- Two open PRs that bump to the same number can merge without a conflict. The release job on `main` then fails, because the second one's code would reach nobody under a number already released: bump again in a new PR.
 - No `version` in a marketplace entry, here or in nycom/claude-kit: the number in `plugin.json` wins over it.
-- After the merge that changes the number, tag that merge commit `v<number>`. The tag and its GitHub release are made only on the maintainer's go.
+- CI checks the bump on every PR (`.github/scripts/versions.sh check`), publishes each push to a PR as a prerelease `beta-pr<N>-r<run>`, and on a merge to `main` tags and releases each new number as `clawpit-v<number>` and `clawpit-gauges-v<number>`. Closing a PR deletes its betas. Tags before 0.1.0's CI release are `v<number>`.
 - A plugin loaded in place from a local folder reads its current files whatever the number says.
 
 ## The preview rule
