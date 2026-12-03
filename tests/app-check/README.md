@@ -12,10 +12,10 @@ and are never committed: they show real session content.
 
 ## The procedure
 
-1. **Sync.** Run the maintainer's local mods-check script for `clawpit` and `savvy-progress` (it validates, tests and
-   copies each checkout over its installed copy), then `/reload-plugins` in the app.
-2. **Reach each state** the task owns, by fixture first (below). Use computer use only for what a prompt cannot do:
-   clicking the fold toggle, a pane row, a helpers toggle.
+1. **Sync.** For `clawpit` and `savvy-progress`, run `claude plugin validate` and `claude plugin test` on the checkout and
+   copy it over its installed copy, then `/reload-plugins` in the app.
+2. **Reach each state** the task owns, by fixture first (below). Click by hand only what a prompt cannot do:
+   the fold toggle, a pane row, a helpers toggle.
 3. **Capture** each state: `bash scripts/app-capture.sh <task> <state>`. For light mode the maintainer flips the system
    appearance and each state is captured again with the suffix `-light`.
 4. **Idle check.** With nothing running, capture `idle-1`, `idle-2`, `idle-3` two seconds apart, then

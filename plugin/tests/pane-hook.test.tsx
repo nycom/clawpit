@@ -139,6 +139,32 @@ test('pane hook: after a reload in a new session, the first spawn opens the pane
   expect(w.store.get('paneAutoOpenedFor')).toBe('s0')
 })
 
+// A session with no desktop keeps savvy-progress's pane: clawpit's would be empty there.
+for (const surfaces of [[], ['vscode'], ['mobile'], ['terminal']])
+  test(`pane hook: with no desktop attached (${surfaces.join(',') || 'none'}), no spawn opens the pane`, { plugins: [savvy] }, async ($, on) => {
+    const w = setup(on, { surfaces })
+    await $.session.start({ cwd: '/', surface: (surfaces[0] ?? null) as never, isInteractive: surfaces.length > 0 })
+    await spawn($, 'fix the cache')
+    await spawn($, 'write the docs')
+    expect(w.opens).toEqual([])
+    expect(w.store.get('paneAutoOpenedFor')).toBeUndefined()
+  })
+
+test('pane hook: a session started headless opens the pane on its first spawn after a desktop attaches', { plugins: [savvy] }, async ($, on) => {
+  const roster: string[] = []
+  const w = setup(on, { surfaces: roster })
+  on('session.attach', (_$, e) => ({ clientId: e.clientId }))
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false })
+  await spawn($, 'fix the cache')
+  expect(w.opens).toEqual([])
+  roster.push('desktop')
+  await $.session.attach({ surface: 'desktop', clientId: 'desktop:default' })
+  await spawn($, 'write the docs')
+  await spawn($, 'review the fix')
+  expect(w.opens).toEqual([{ id: PANE, title: 'Agents' }])
+  expect(w.store.get('paneAutoOpenedFor')).toBe('s1')
+})
+
 test('pane hook: after a reload with the pane still up, the first observer sets paneOpen', async ($, on) => {
   const w = setup(on, { store: { size: 'gauges' }, surfaces: ['desktop'], panes: [PANE] })
   const ui = await pane($)

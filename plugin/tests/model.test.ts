@@ -192,3 +192,21 @@ test('EMPTY_CREW: crewOf with no runs, no flow and no need', () => {
 test('STILL: the loop plan of an empty crew, busy or not', () => {
   for (const busy of [false, true]) expect(pickLoops(EMPTY_CREW, STATES.idle.ui, busy, false)).toEqual(STILL)
 })
+
+test('crewOf: an ended run that failed is not counted done', () => {
+  const ended = { ...failedRun, heldDone: false }, ok = { ...failedRun, id: 'ok', status: 'done', heldDone: false } as SavvyRun
+  expect(crewOf(input('idle', { runs: [ended, ok] })).counts).toMatchObject({ failed: 0, running: 0, done: 1 })
+})
+
+test('roleOf: a role word counts only whole, never inside another word', () => {
+  expect(roleOf('general-purpose', 'look at the prefix table')).toBe('explore')
+  expect(roleOf('general-purpose', 'read the latest notes')).toBe('explore')
+  expect(roleOf('general-purpose', 'explain the cache')).toBe('explore')
+  expect(roleOf('general-purpose', 'rebuilding the specification')).toBe('explore')
+  expect(roleOf('general-purpose', 'implementing the cache')).toBe('implement')
+  expect(roleOf('general-purpose', 'fixes for the tests')).toBe('implement')
+  expect(roleOf('general-purpose', 'validation pass')).toBe('test')
+  expect(roleOf('general-purpose', 'e2e checks')).toBe('test')
+  expect(roleOf('general-purpose', 'cache-tax review c1')).toBe('review')
+  expect(roleOf('general-purpose', 'planning the release')).toBe('design')
+})

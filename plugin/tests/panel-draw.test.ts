@@ -904,3 +904,11 @@ test('panel: from 40 to 120 cells the folded column draws its "background" label
   }
   expect(cut).toEqual([])
 })
+
+test('panel: caught errors are counted in the toggle\'s alt, before any alert, and none says nothing', () => {
+  const v = viewOf('hydra'), alt = (faults?: number) => propsOf(find(panelTree({ ...v, ...(faults === undefined ? {} : { faults }) }), 'toggle')!).alt
+  expect(alt()).not.toMatch(/error/); expect(alt(0)).toBe(alt())
+  expect(alt(1)).toBe(`${alt()}. 1 error caught, logged`); expect(alt(4)).toBe(`${alt()}. 4 errors caught, logged`)
+  const f = viewOf('failed'), folded = { ...f, ui: { ...f.ui, size: 'gauges' as const }, faults: 2 }
+  expect(propsOf(find(panelTree(folded), 'toggle')!).alt).toBe('Panel: agents folded. Show one line. 2 errors caught, logged. An agent failed')
+})

@@ -18,10 +18,14 @@ import { codeOf } from './track/code'
 import { clip, oneLine } from './text'
 import { MOTION } from './tokens'
 import { OFFER_FROM, OFFER_NOTE, offersOf, questionsOf, writesOf, type Answer } from './setup'
+import { faultsOf } from './faults'
 
 // Wiring only: the atoms, the observers that feed the trackers, the render hooks, the Client presses, and `view`.
 
 const PANE_ID = 'clawpit-agents'
+// Started again at each load (register), so a reload counts and logs afresh.
+let caught = faultsOf('clawpit')
+const fault = (site: string, err: unknown) => caught.fault(site, err)
 const UI0: Ui = { size: 'full', open: null, shut: ['ended'], paneOpen: false }
 const STATS0: Stats = { context: null, limits: [], turn: null, tests: null, session: emptyTurn().session, code: null }
 
@@ -41,7 +45,7 @@ const stageWords = async ($: EngineInterface): Promise<readonly string[]> => {
   try {
     const v = await read($, stages)
     return Array.isArray(v) && v.length > 0 ? v.map(x => x.split('=')[0]) : STAGES
-  } catch { errors += 1; return STAGES }
+  } catch (err) { fault('stage words', err); return STAGES }
 }
 
 // Module memory: facts that change per tool call never touch an atom; the tick repaints them.
@@ -65,7 +69,6 @@ let stopped = new Map<string, number>()         // background ids stopped from t
 let promptAt = 0                                // the person's last prompt: a failed background row shows until the next one
 let stopping = new Set<string>()                // background row hashes whose Stop call is running
 let bgLatest: BgRow[] = []                      // savvy's background rows as its last write, from the observer or boot
-let errors = 0
 let ticker: Timer | null = null
 let period = 0
 let wake: Timer | null = null
@@ -115,7 +118,7 @@ const periodOf = (now: number) =>
     : tests || paceOf(limits, now).length || (isArmed(turn, now) && seen.some(r => r.status === 'failed' && r.heldDone)) || needShown || bgShown ? 60_000 : 0
 
 const writeTick = async ($: EngineInterface) => {
-  try { const at = await $.clock.now(); await update($, tick, () => at); await retick($) } catch { errors += 1 }
+  try { const at = await $.clock.now(); await update($, tick, () => at); await retick($) } catch (err) { fault('tick', err) }
 }
 
 const retick = async ($: EngineInterface) => {
@@ -159,7 +162,7 @@ const readOffers = async ($: EngineInterface) => {
     const tf = rows.find(r => r.key === 'timeFormat')?.value
     hour12 = tf === '12-hour' ? true : tf === '24-hour' ? false : localeHour12()
     offers = offersOf(rows.filter(r => !refused.has(r.key)))
-  } catch { errors += 1; offers = []; showCost = true; hour12 = localeHour12(); savvyRows = true }
+  } catch (err) { fault('config list', err); offers = []; showCost = true; hour12 = localeHour12(); savvyRows = true }
 }
 
 // A Yes or No press on the offer shown: written as if in /config. A refused or rejected write is said once and not asked again.
@@ -182,17 +185,17 @@ const saveOffer = async ($: EngineInterface, o: Offer, yes: boolean) => {
 
 // savvy-progress stands its band down on the desktop surface while this is true and keeps drawing on every other surface.
 // Its panel auto-open stands down session-wide (known limit): a terminal on the same session gets no auto-open either.
-// Every session but a terminal one takes over: a session one session starts runs with no surface until the desktop
-// attaches, often after its first agent, and by then savvy would have opened its own pane. Accepted limit (LOCKED.md,
-// "Takeover outside the terminal"): a session opened only in VS Code or on mobile gets no savvy auto-open and an empty pane.
+// Only a session with a desktop takes over: at a desktop session.start, at boot when the desktop is among the surfaces, or
+// when one attaches. A session one session starts runs with no surface until the desktop attaches, often after its first
+// agent: until then savvy keeps its own pane and band (LOCKED.md, "Takeover only with a desktop").
 // Written only when not yet true, so the repaint it causes schedules nothing more: no render loop.
 const takeOver = async ($: EngineInterface) => {
-  try { if ((await read($, takeover)) !== true) await update($, takeover, () => true) } catch { errors += 1 }
+  try { if ((await read($, takeover)) !== true) await update($, takeover, () => true) } catch (err) { fault('takeover', err) }
 }
 
 // savvy's background rows, read the way `need` is: an older savvy writes none, so missing reads as none.
 const bgRows = async ($: EngineInterface): Promise<BgRow[]> => {
-  try { return backgroundOf(await read($, background)) } catch { errors += 1; return [] }
+  try { return backgroundOf(await read($, background)) } catch (err) { fault('background read', err); return [] }
 }
 // From an observer or a press, never a render: a stop counts only while its row lives at the start it was stopped at, and
 // the minute tick runs while a shown row reads a clock (a cron shows its schedule, no clock).
@@ -240,32 +243,32 @@ const stopOne = async ($: EngineInterface, h: string) => {
 
 // Once per plugin load: a reload inside a running session fires no session.start, so the first observer runs it there.
 const boot = ($: EngineInterface) => (booted ??= (async () => {
-  try { const s = await $.session.surfaces(); if (s.includes('desktop') || !s.includes('terminal')) await takeOver($) } catch { errors += 1 }
-  try { await loadStore($) } catch { errors += 1 }
+  try { if ((await $.session.surfaces()).includes('desktop')) await takeOver($) } catch (err) { fault('boot: surfaces', err) }
+  try { await loadStore($) } catch (err) { fault('boot: store', err) }
   await readOffers($)
   // The engine's record of panes outlives a reload; module memory and the ui atom's paneOpen do not.
-  try { if ((await $.ui.panes()).some(p => p.id === PANE_ID)) await update($, ui, u => ({ ...u, paneOpen: true })) } catch { errors += 1 }
-  try { seen = await read($, agents) } catch { errors += 1 }
-  try { takeUsage(await $.session.usage({ breakdown: 'summary' })); await writeStats($) } catch { errors += 1 }
-  try { needShown = !!needOf(await read($, need)) } catch { errors += 1 }
+  try { if ((await $.ui.panes()).some(p => p.id === PANE_ID)) await update($, ui, u => ({ ...u, paneOpen: true })) } catch (err) { fault('boot: panes', err) }
+  try { seen = await read($, agents) } catch (err) { fault('boot: agents', err) }
+  try { takeUsage(await $.session.usage({ breakdown: 'summary' })); await writeStats($) } catch (err) { fault('boot: usage', err) }
+  try { needShown = !!needOf(await read($, need)) } catch (err) { fault('boot: need', err) }
   takeBackground(await bgRows($))
-  try { await retick($) } catch { errors += 1 }
-  try { await benchUp($) } catch { errors += 1 }
-  try { await setupUp($) } catch { errors += 1 }
+  try { await retick($) } catch (err) { fault('boot: tick', err) }
+  try { await benchUp($) } catch (err) { fault('boot: bench', err) }
+  try { await setupUp($) } catch (err) { fault('boot: setup', err) }
   // Not awaited: the write runs the config.set observer, which waits for this boot.
-  void applyPending($).catch(() => { errors += 1 })
+  void applyPending($).catch(err => fault('setup: pending', err))
 })())
 
 // Once per load and session, only with the `bench` setting on. The panel's render calls it too: after /reload-plugins
 // no session.start runs, and the panel redraws before any observer does.
 const benchUp = ($: EngineInterface) => benchOn ? (benchReg ??= $.command.register({
   name: 'clawpit-bench', description: 'Draws n walking crabs in the Agents pane, past the loop budget; 0 restores it.', argumentHint: '<n> [eased]',
-}).catch(() => { errors += 1 })) : undefined
+}).catch(err => fault('bench register', err))) : undefined
 
 // Always registered at boot, like benchUp: a registered command is not in the model's context.
 const setupUp = ($: EngineInterface) => (setupReg ??= $.command.register({
   name: 'clawpit-setup', description: 'Set up clawpit and savvy-progress',
-}).catch(() => { errors += 1 }))
+}).catch(err => fault('setup register', err)))
 
 // Writes clawpit's own keys one by one. Writing one reloads clawpit and may end the running handler, so what is left
 // is stored first and applied at the next boot.
@@ -273,7 +276,7 @@ const writeOwn = async ($: EngineInterface, list: { key: string; value: ConfigVa
   let saved = 0
   for (const [i, w] of list.entries()) { 
     await $.store.set('setupPending', list.slice(i + 1))
-    try { if (!(await $.config.set(w)).deny) saved += 1 } catch { errors += 1 }
+    try { if (!(await $.config.set(w)).deny) saved += 1 } catch (err) { fault('setup: own write', err) }
   }
   await $.store.delete('setupPending')
   return saved
@@ -320,13 +323,14 @@ const failedLine = (kind: string): RenderElement => ({
 })
 
 export const register: Register = (on, options) => {
+  caught = faultsOf('clawpit')
   benchOn = options.bench === true
   animations = options.animations !== false
   on('session.start', async ($, e, next) => {
     const out = await next(e)
     reset()
     booted = null
-    if (e.surface !== 'terminal') await takeOver($)
+    if (e.surface === 'desktop') await takeOver($)
     await boot($)
     return out
   })
@@ -354,7 +358,7 @@ export const register: Register = (on, options) => {
       if (tests !== before) await retick($)
       // Awaited into a local first: `turn` is read only after the await, so a hook that ran meanwhile is not undone.
       if (e.agentId === undefined) { const usd = usdOf(await $.session.usage()); turn = onCost(turn, usd) }
-    } catch { errors += 1 }
+    } catch (err) { fault('tool.call', err) }
     return out
   })
 
@@ -367,15 +371,16 @@ export const register: Register = (on, options) => {
         if (e.parentAgentId) parents = { ...parents, [id]: e.parentAgentId }
         spawns[id] = { type: e.subagentType, model: out.model, description: e.description }
         if (e.resume) recorded.add(id)
-        // Once per session, on its first agent, in every session but a terminal one (takeover); after that only the open press.
-        // The store keeps the session it opened for, so a reload mid-session does not open it again.
+        // Once per session, on its first agent once a desktop is attached (takeover); after that only the open press. Before
+        // a desktop attaches the pane would draw nothing, so paneAsked stays false. The store keeps the session it opened
+        // for, so a reload mid-session does not open it again.
         if (!paneAsked && (await read($, takeover)) === true) {
           paneAsked = true
           const sid = await $.session.id()
           if ((await $.store.get('paneAutoOpenedFor')) !== sid) { await openPane($); await $.store.set('paneAutoOpenedFor', sid) }
         }
       }
-    } catch { errors += 1 }
+    } catch (err) { fault('agent.spawn', err) }
     return out
   })
 
@@ -385,7 +390,7 @@ export const register: Register = (on, options) => {
       await boot($)
       if (e.agentId === undefined) {
         let usd = turn.session.costUsd
-        try { usd = usdOf(await $.session.usage()) } catch { errors += 1 }
+        try { usd = usdOf(await $.session.usage()) } catch (err) { fault('turn.start: usage', err) }
         const at = await $.clock.now()
         turn = onStart(turn, at, usd)
         wake?.cancel(); wake = null
@@ -393,13 +398,13 @@ export const register: Register = (on, options) => {
         await writeStats($)
         await retick($)
       }
-    } catch { errors += 1 }
+    } catch (err) { fault('turn.start', err) }
     return out
   })
 
   // `think` is the model's turn before any tool of the step runs, so it is set as the step starts.
   on('turn.step', async function* ($, e, next) {
-    try { await boot($); const at = await $.clock.now(); facts = onThink(facts, e.agentId, at) } catch { errors += 1 }
+    try { await boot($); const at = await $.clock.now(); facts = onThink(facts, e.agentId, at) } catch (err) { fault('turn.step', err) }
     return yield* next(e)
   })
 
@@ -412,7 +417,7 @@ export const register: Register = (on, options) => {
       const tokens = u ? u.input_tokens + u.output_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens : 0
       if (e.agentId === undefined) {
         let usd = turn.session.costUsd
-        try { usd = usdOf(await $.session.usage()) } catch { errors += 1 }
+        try { usd = usdOf(await $.session.usage()) } catch (err) { fault('turn.complete: usage', err) }
         if (ctx.breakdown) ctxHistory = pushTurn(ctxHistory, ctx.breakdown.totalTokens)
         turn = onComplete(turn, { isMain: true, durationMs: e.durationMs, tokens }, at, usd)
         wake?.cancel()
@@ -425,13 +430,13 @@ export const register: Register = (on, options) => {
         // Only an agent's first run counts: a resumed, failed or aborted one records nothing.
         if (!recorded.has(e.agentId)) { recorded.add(e.agentId); if (e.reason === 'answer') await recordEta($, e.agentId, e.durationMs) }
       }
-    } catch { errors += 1 }
+    } catch (err) { fault('turn.complete', err) }
     return out
   })
 
   on('session.measure', async ($, e, next) => {
     const out = await next(e)
-    try { await boot($); takeUsage(await $.session.usage({ breakdown: 'summary' })); await writeStats($); await retick($) } catch { errors += 1 }
+    try { await boot($); takeUsage(await $.session.usage({ breakdown: 'summary' })); await writeStats($); await retick($) } catch (err) { fault('session.measure', err) }
     return out
   })
 
@@ -446,20 +451,20 @@ export const register: Register = (on, options) => {
         seen = e.value
         await retick($)
       }
-    } catch { errors += 1 }
+    } catch (err) { fault('agents observer', err) }
     return out
   })
 
   // savvy's session need: the minute tick runs while it is set, started from this observer's `$`, never a render's.
   on('state.set', { plugin: 'savvy-progress', key: 'need' }, async ($, e, next) => {
     const out = await next(e)
-    try { await boot($); if (out.value?.isSet) { needShown = !!needOf(e.value); await retick($) } } catch { errors += 1 }
+    try { await boot($); if (out.value?.isSet) { needShown = !!needOf(e.value); await retick($) } } catch (err) { fault('need observer', err) }
     return out
   })
 
   on('state.set', { plugin: 'savvy-progress', key: 'background' }, async ($, e, next) => {
     const out = await next(e)
-    try { await boot($); if (out.value?.isSet) { takeBackground(backgroundOf(e.value)); await retick($) } } catch { errors += 1 }
+    try { await boot($); if (out.value?.isSet) { takeBackground(backgroundOf(e.value)); await retick($) } } catch (err) { fault('background observer', err) }
     return out
   })
 
@@ -474,7 +479,7 @@ export const register: Register = (on, options) => {
         takeBackground(rows)
         if (rows.some(r => r.state === 'failed' && (r.endedAt ?? r.startedAt) > was)) await writeTick($)
       }
-    } catch { errors += 1 }
+    } catch (err) { fault('prompt.submit', err) }
     return next(e)
   })
 
@@ -482,7 +487,7 @@ export const register: Register = (on, options) => {
   on('config.set', async ($, e, next) => {
     const out = await next(e)
     // timeFormat is Claude Code's own row: read again so clock times follow it from the next render.
-    try { await boot($); if (out.deny === undefined && (OFFER_FROM.includes(e.key.split('.')[0]) || e.key === 'timeFormat')) { await readOffers($); await writeTick($) } } catch { errors += 1 }
+    try { await boot($); if (out.deny === undefined && (OFFER_FROM.includes(e.key.split('.')[0]) || e.key === 'timeFormat')) { await readOffers($); await writeTick($) } } catch (err) { fault('config.set', err) }
     return out
   })
 
@@ -492,14 +497,14 @@ export const register: Register = (on, options) => {
     void benchUp($)
     if (e.surface !== 'desktop' || e.props.hasSurvey) return next(e)
     return liveOf($, e)(panelTree((await view($, e.props.bodyColumns)).panel))
-  }).catch((_$, _e, next) => { errors += 1; return failedLine(next.error.kind) })
+  }).catch((_$, _e, next) => { fault('panel render', next.error); return failedLine(next.error.kind) })
 
   // shortcut: vscode and mobile pass through like the terminal, as the panel does.
   on('ui.render', { component: 'Pane', requestId: PANE_ID }, async ($, e, next) => {
     if (e.surface !== 'desktop') return next(e)
     if (bench) return liveOf($, e)(benchTree(bench.count, bench.eased))
     return liveOf($, e)(paneTree((await view($, e.props.bodyColumns)).pane))
-  }).catch((_$, _e, next) => { errors += 1; return failedLine(next.error.kind) })
+  }).catch((_$, _e, next) => { fault('pane render', next.error); return failedLine(next.error.kind) })
 
   // `/clawpit-bench <n> [eased]`: the pane draws n looping crabs until `/clawpit-bench 0`. Unregistered, it passes through.
   on('command.run', { command: 'clawpit-bench' }, async ($, e, next) => {
@@ -517,19 +522,19 @@ export const register: Register = (on, options) => {
   // savvy's own (its ended background history, planned rows and /status line). No desktop attached: savvy's, as before.
   on('command.run', { command: 'agents-info' }, async ($, e, next) => {
     // Booted before `next(e)`, as for tool calls: savvy's demo reads takeover beneath this to keep its own pane shut.
-    try { await boot($) } catch { errors += 1 }
+    try { await boot($) } catch (err) { fault('agents-info: boot', err) }
     const args = (e.args ?? '').trim()
     let desktop = false
-    try { desktop = (await $.session.surfaces()).includes('desktop') } catch { errors += 1 }
+    try { desktop = (await $.session.surfaces()).includes('desktop') } catch (err) { fault('agents-info: surfaces', err) }
     // savvy's demo plays through its atoms, which this pane draws: savvy keeps its own pane shut under takeover, so this one opens.
     if (desktop && /^demo( fun)?$/i.test(args)) {
       const out = await next(e)
-      try { await openPane($) } catch { errors += 1 }
+      try { await openPane($) } catch (err) { fault('agents-info: demo open', err) }
       return out
     }
     if (!desktop || (args !== '' && args !== 'open' && args !== 'savvy')) return next(e)
     if (args === 'savvy') return next({ ...e, args: 'open' })
-    try { await openPane($) } catch { errors += 1 }
+    try { await openPane($) } catch (err) { fault('agents-info: open', err) }
     return { text: 'opened' }
   })
 
@@ -548,23 +553,23 @@ export const register: Register = (on, options) => {
     }
     const writes = writesOf(answers), own = writes.filter(w => w.key.startsWith('clawpit.'))
     let saved = 0
-    for (const w of writes.filter(x => !own.includes(x))) { try { if (!(await $.config.set(w)).deny) saved += 1 } catch { errors += 1 } }
+    for (const w of writes.filter(x => !own.includes(x))) { try { if (!(await $.config.set(w)).deny) saved += 1 } catch (err) { fault('setup: savvy write', err) } }
     // clawpit's own hooks do not see its own writes, so the offers are read again here.
-    try { await readOffers($); await writeTick($) } catch { errors += 1 }
+    try { await readOffers($); await writeTick($) } catch (err) { fault('setup: offers', err) }
     saved += await writeOwn($, own)
-    return { text: `Saved ${saved} ${saved === 1 ? 'setting' : 'settings'}.${skipped ? ` ${skipped} other settings are edited in /config.` : ''}${more.length ? ` More values for ${more.join(', ')} are in /config.` : ''}` }
+    return { text: `Saved ${saved} ${saved === 1 ? 'setting' : 'settings'}.${skipped ? ` ${skipped} other ${skipped === 1 ? 'setting is' : 'settings are'} edited in /config.` : ''}${more.length ? ` More values for ${more.join(', ')} are in /config.` : ''}` }
   })
 
   // paneOpen follows the pane itself. clawpit never closes it: the desktop leaves an emptied tile as a tab no one can close.
   on('ui.open', { id: PANE_ID }, async ($, e, next) => {
     const out = await next(e)
-    try { if (out.value) await update($, ui, u => ({ ...u, paneOpen: true })) } catch { errors += 1 }
+    try { if (out.value) await update($, ui, u => ({ ...u, paneOpen: true })) } catch (err) { fault('ui.open', err) }
     return out
   })
 
   on('ui.close', { id: PANE_ID }, async ($, e, next) => {
     const out = await next(e)
-    try { await update($, ui, u => ({ ...u, paneOpen: false })) } catch { errors += 1 }
+    try { await update($, ui, u => ({ ...u, paneOpen: false })) } catch (err) { fault('ui.close', err) }
     return out
   })
 
@@ -576,7 +581,7 @@ export const register: Register = (on, options) => {
       else if (press === 'open') await openPane($)
       else if (press.startsWith('open:') && press.length > 5) { const id = press.slice(5); await update($, ui, u => ({ ...u, open: id, view: 'crew' })); await openPane($) }
       // Queued until the session is idle, so not awaited: the press answers at once, one command per press.
-      else if (press === 'usage' || press === 'context' || press === 'compact') void $.command.run({ command: press }).catch(() => { errors += 1 })
+      else if (press === 'usage' || press === 'context' || press === 'compact') void $.command.run({ command: press }).catch(err => fault('press: command', err))
       else if (press === 'ended') await update($, ui, u => ({ ...u, shut: toggle(u.shut, 'ended') }))
       else if (press.startsWith('row:') && press.length > 4) { const id = press.slice(4); await update($, ui, u => ({ ...u, open: u.open === id ? null : id })); await jumpIn($, id) }
       else if (press.startsWith('ask:') && press.length > 4) await jumpIn($, press.slice(4))
@@ -585,7 +590,7 @@ export const register: Register = (on, options) => {
       else if (press === 'offer:yes' || press === 'offer:no') await answer($, press === 'offer:yes')
       else if (press.startsWith('kids:') && press.length > 5) { const id = press.slice(5); await update($, ui, u => ({ ...u, shut: toggle(u.shut, id) })) }
       else if (press.startsWith('stop:') && press.length > 5) await stopBackground($, press.slice(5))
-    } catch { errors += 1 }
+    } catch (err) { fault('press', err) }
     return {}
   })
 }
@@ -598,7 +603,7 @@ const zoneOf = (now: number) => {
 // savvy-progress writes its stage words at boot, an empty list included, so one never written means no savvy ran; an older
 // one that writes none still lists its settings. An unreadable atom or list says nothing is missing.
 const savvyMissing = async ($: EngineInterface) => {
-  try { return !savvyRows && (await $.state.get({ plugin: 'savvy-progress', key: 'stages' } as const)).version === 0 } catch { errors += 1; return false }
+  try { return !savvyRows && (await $.state.get({ plugin: 'savvy-progress', key: 'stages' } as const)).version === 0 } catch (err) { fault('savvy missing', err); return false }
 }
 
 // Both surfaces from one read of the atoms and module memory, and one crew.
@@ -606,10 +611,10 @@ export const view = async ($: EngineInterface, bodyColumns: number): Promise<{ p
   const u = await read($, ui), f = await read($, flow), runs = await read($, agents)
   await read($, tick); await read($, stats)   // read only to subscribe the drawing to the repaints
   let code: Stats['code'] = null
-  try { code = codeOf(await read($, { plugin: 'ponytail', key: 'band' } as const)) } catch { errors += 1 }
+  try { code = codeOf(await read($, { plugin: 'ponytail', key: 'band' } as const)) } catch (err) { fault('ponytail band', err) }
   // An older savvy-progress writes no need: missing reads as none.
   let n: SavvyNeed | null = null
-  try { n = (await read($, need)) ?? null } catch { errors += 1 }
+  try { n = (await read($, need)) ?? null } catch (err) { fault('need read', err) }
   const now = await $.clock.now()
   const shownBg = bgVisible(await bgRows($), stopped, promptAt)
   const words = await stageWords($)
@@ -623,7 +628,7 @@ export const view = async ($: EngineInterface, bodyColumns: number): Promise<{ p
   const loops = pickLoops(crew, u, busy, armed, animations)
   return {
     panel: { stats: s, crew, ui: u, loops, busy, armed, bodyColumns, now, settles: animations ? moving(settles, now) : {}, still: !animations,
-      planGrow: animations && planSince !== null && now - planSince < MOTION.fillMs },
+      planGrow: animations && planSince !== null && now - planSince < MOTION.fillMs, ...(caught.count() ? { faults: caught.count() } : {}) },
     pane: { crew, ui: u, loops, columns: bodyColumns, now, session: s.session, still: !animations, offer: offers[0] ?? null, showCost, background: shownBg, hour12, offsetMin: zoneOf(now), savvyMissing: await savvyMissing($) },
   }
 }
