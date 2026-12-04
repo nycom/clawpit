@@ -461,7 +461,7 @@ test('wiring: a /clear or a /resume starts the readings over; a compaction, a st
   await $.tool.call({ tool: 'Bash', command: 'npm test' } as never)
   usage.cost.usd = 3
   await $.turn.complete(DONE('m', { usage: TOKENS }) as never)
-  expect(stats().session).toEqual({ costUsd: 3, lastTurnUsd: 2, turns: 1, tokens: 126, agentMs: 2_000, turnCosts: [2] })
+  expect(stats().session).toEqual({ costUsd: 3, lastTurnUsd: 2, turns: 1, tokens: 121, agentMs: 2_000, turnCosts: [2] })
   expect(stats().tests).not.toBeNull()
   // Kept: none of these runs a reset or a boot, so clawpit writes no atom.
   const writes = w.mine()
@@ -533,4 +533,16 @@ test('wiring: after a /clear the setup command is registered again and still ans
   await ui.redraw({ ...BAND } as never)
   expect(await caught()).toBe(0)
   await ui.unmount()
+})
+
+test('wiring: a session swap runs what is beneath first, while the old readings stand, and hands on its answer as it is', async ($, on) => {
+  const usage = { ...USAGE, cost: { usd: 1 } }
+  const w = setup(on, { usage, surfaces: ['desktop'] })
+  const seen: [string, unknown][] = []
+  on('classic.SessionStart', (_$, e) => { seen.push([e.source, (w.last('stats') as StatsW).session.turns]); return { additionalContext: [`beneath ${e.source}`] } })
+  await start($)
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  await $.turn.complete(DONE('m') as never)
+  for (const source of ['compact', 'clear', 'resume'] as const) expect(await $.classic.SessionStart({ source })).toEqual({ additionalContext: [`beneath ${source}`] })
+  expect(seen).toEqual([['compact', 1], ['clear', 1], ['resume', 0]])
 })

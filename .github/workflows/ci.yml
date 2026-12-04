@@ -25,6 +25,18 @@ jobs:
       # Screenshot comparisons (@shot) are a local gate: baselines depend on the machine's fonts.
       - run: npm run test:visual -- --grep-invert @shot
       - run: bash scripts/leak-check.sh
+  # The newest Claude Code tested, so an engine change shows before users meet it. The floor above stays the gate
+  # for releases and betas; bump this pin on purpose.
+  newest:
+    name: checks (Claude Code 2.1.336)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install -g @anthropic-ai/claude-code@2.1.336
+      - run: claude plugin validate plugin
+      - run: claude plugin validate gauges
+      - run: claude plugin test plugin
+      - run: claude plugin test gauges
   # A PR that changes what ships must raise that plugin's version.
   versions:
     if: github.event_name == 'pull_request'

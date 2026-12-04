@@ -1,6 +1,7 @@
 // One-time setup: the `/config` rows worth asking about once. Pure: no host imports.
 import type { ConfigRow, ConfigValue } from 'claude-code'
 import type { Offer } from '../types'
+import { clip, oneLine } from './text'
 
 // clawpit offers its own settings and savvy-progress's, never another plugin's.
 export const OFFER_FROM = ['clawpit', 'savvy-progress']
@@ -48,4 +49,28 @@ export const questionsOf = (rows: readonly ConfigRow[]): { asks: Question[]; ski
 export const writesOf = (answers: readonly Answer[]): { key: string; value: ConfigValue }[] => {
   const own = (a: Answer) => a.key.startsWith('clawpit.') ? 1 : 0
   return answers.filter(a => a.value !== a.was).sort((a, b) => own(a) - own(b)).map(({ key, value }) => ({ key, value }))
+}
+
+const textOf = (err: unknown) => clip(oneLine(err instanceof Error ? err.message : String(err)), 200)
+
+// /clawpit-setup's answer when the /config list fails. Only a missing $.config (a TypeError at the call) is an older CLI;
+// any other failure is shown as it is.
+export const listFailed = (err: unknown) => err instanceof TypeError
+  ? 'Setup needs a newer Claude Code; use /config.'
+  : `Setup could not read the settings: ${textOf(err)}. Use /config.`
+
+// A refused or failed write, named for /clawpit-setup's answer.
+export const notSavedOf = (key: string, deny: unknown) => `${key} (${clip(textOf(deny), 120)})`
+
+// /clawpit-setup's one-line answer. `faults` is the hooks' caught errors since load, which reach no desktop user otherwise.
+export const resultOf = (o: { saved: number; notSaved: readonly string[]; skipped: number; more: readonly string[];
+  faults: { count: number; site: string; message: string } | null }) => {
+  const f = o.faults
+  return [
+    `Saved ${o.saved} ${o.saved === 1 ? 'setting' : 'settings'}.`,
+    o.notSaved.length ? `Not saved: ${o.notSaved.join('; ')}.` : '',
+    o.skipped ? `${o.skipped} other ${o.skipped === 1 ? 'setting is' : 'settings are'} edited in /config.` : '',
+    o.more.length ? `More values for ${o.more.join(', ')} are in /config.` : '',
+    f ? `${f.count} ${f.count === 1 ? 'error' : 'errors'} caught since clawpit loaded, first in ${f.site}: ${clip(oneLine(f.message), 120)}.` : '',
+  ].filter(Boolean).join(' ')
 }

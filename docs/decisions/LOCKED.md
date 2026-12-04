@@ -142,3 +142,12 @@ Taken by the maintainer after a design review and a design critique of the gauge
 - **One line keeps alarm and ahead in words and shape:** in alarm the one-line row keeps the compact chip, its icon alone, after the context item; a limit ahead of pace carries an up arrow (a new 12-grid icon, `ahead`) after its label, in amber. Both alts carry the so-what. Colour is never the only signal.
 - **Alts name the action:** a pressable column's alt ends with what a press does: "Runs /context", "Runs /usage", "Opens the cost list". Plain columns name none.
 - **State words whole or not at all:** at the one-line size only an agent's name is ever cut, never its state ("needs you", "~2m left", "3 failed tries"). A row too narrow for the name and the state keeps the state alone, whole, or nothing; with two or more agents ("next: …") the name is cut to no fewer than 6 characters; short of that the time drops and the name stays. A whole name, however short, is never dropped for being short (Cuts keep meaning).
+
+## Release health and readings: shipped 2026-12-04
+
+Shipped in 0.2.0; recorded here for the maintainer's OK in its PR.
+- **Setup names what failed:** /clawpit-setup's one-line answer names each write the settings refused or that failed, with its reason ("Not saved: <key> (<reason>)."), and counts only saved writes. Only a missing `$.config` or `$.ui.ask` reads as an older Claude Code; any other failure to read the settings is shown as it is ("Setup could not read the settings: <error>. Use /config.") and counted as a caught error. Setting keys and writes are unchanged.
+- **Caught errors in setup's answer:** when clawpit's hooks have caught errors since it loaded, setup's answer ends with their count and the first ("2 errors caught since clawpit loaded, first in <where>: <error>."). The toggle's alt keeps its wording. A line on the pane head waits for a by-eye call.
+- **Tokens on savvy-progress's basis:** the session's tokens count input, output and cache writes; cache reads are left out, as savvy-progress does from 1.4.3. Same atom field (`stats.session.tokens`), smaller number.
+- **Measures that change nothing drawn:** a usage measure is read only when its `changed` list names context, rateLimits or cost (promptCache alone moves on nearly every request since 2.1.333); a measure with no list reads everything. In both plugins.
+- **CI on a newer Claude Code:** the floor, 2.1.330, stays the gating checks for betas and releases and stays the README's requirement; a second job runs validate and the unit tests on 2.1.336.

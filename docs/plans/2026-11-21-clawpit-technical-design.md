@@ -276,7 +276,7 @@ Cap: 30 lines per agent, oldest dropped. Newest first when drawn. Runs that leav
 - Main `turn.start` (no `agentId`): `startedAt = $.clock.now()`, `cost0 = usage.cost?.usd`, lines zeroed, `idleSince = null`.
 - While the turn runs: lines add up from 6.1 for every loop (subagent edits count toward the turn they ran in). Live cost is `usage.cost.usd - cost0`, refreshed on each `session.measure` and after each main-loop tool call; `null` where the host keeps no ledger (`cost?`, `d.ts:13078-13083`).
 - Main `turn.complete`: `lastTurnUsd` = the final delta, `turns += 1`, `agentMs += durationMs`, `idleSince = now`, `turn = null`. A delta that is not `null` is pushed onto `turnCosts`, which keeps the last 20.
-- Every `turn.complete` (main or agent) with `usage`: `tokens +=` input + output + cache read + cache creation.
+- Every `turn.complete` (main or agent) with `usage`: `tokens +=` input + output + cache read + cache creation. (Superseded in 0.2.0: cache reads are left out, as in savvy-progress.)
 - Session figures count from this plugin load; a resumed session starts them at zero. The session cost itself is the engine's running total and is not reset.
 
 ### 6.5 Tests (`track/tests.ts`)

@@ -17,17 +17,17 @@ const setup = (on: OnT, o: { store?: Record<string, unknown>; usage?: unknown } 
   on('store.get', (_$, e) => ({ value: store.get(e.key) }))
   on('store.set', (_$, e) => { store.set(e.key, e.value); return { value: undefined } })
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
-  let usage = o.usage ?? USAGE
-  on('session.usage', () => ({ value: usage as never }))
+  let usage = o.usage ?? USAGE, reads = 0
+  on('session.usage', () => { reads += 1; return { value: usage as never } })
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
-  on('session.measure', (_$, e) => ({ changed: e.changed }))
+  on('session.measure', (_$, e) => ({ changed: e.changed ?? [] }))
   const commands: string[] = []
   on('command.run', (_$, e) => { commands.push(e.command); return { text: '' } })
   const writes: { key: string; value: unknown }[] = []
   on('state.set', (_$, e, next) => { if (e.plugin === 'clawpit-gauges') writes.push({ key: e.key, value: e.value }); return next(e) })
   on('ui.render', (h, e) => h.ui.resolve(e).Box({ key: 'beneath', children: [] }))
-  return { clock, store, commands, ticks: () => writes.filter(w => w.key === 'tick').length, setUsage: (u: unknown) => { usage = u },
+  return { clock, store, commands, reads: () => reads, ticks: () => writes.filter(w => w.key === 'tick').length, setUsage: (u: unknown) => { usage = u },
     count: () => writes.length, last: (key: string) => writes.filter(w => w.key === key).at(-1)?.value }
 }
 
@@ -197,7 +197,7 @@ test('gauges: a /clear or a /resume starts the readings over; a compaction, a st
   await $.tool.call({ tool: 'Bash', command: 'npm test' } as never)
   w.setUsage({ ...QUIET, cost: { usd: 5 } })
   await $.turn.complete(DONE('m', { usage: { model: 'claude-opus-5-5', input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 5, cache_creation_input_tokens: 1 } }) as never)
-  expect(stats().session).toEqual({ costUsd: 5, lastTurnUsd: 2, turns: 1, tokens: 126, agentMs: 3_000, turnCosts: [2] })
+  expect(stats().session).toEqual({ costUsd: 5, lastTurnUsd: 2, turns: 1, tokens: 121, agentMs: 3_000, turnCosts: [2] })
   expect(stats().tests).not.toBeNull()
   const writes = w.count()
   const kept = await $.classic.SessionStart({ source: 'compact' })
@@ -242,4 +242,32 @@ test('gauges: the context history starts over on a /clear, not on a compaction',
   expect(turnsLeft()).toBeNull()
   await turnAt(100_000)
   expect(turnsLeft()).toBeNull()
+})
+
+test('gauges: a measure that names only figures the gauges do not draw reads nothing; no list reads all', async ($, on) => {
+  const w = setup(on)
+  await start($)
+  const before = { reads: w.reads(), writes: w.count() }
+  await $.session.measure({ changed: ['promptCache'] } as never)
+  expect({ reads: w.reads(), writes: w.count() }).toEqual(before)
+  for (const changed of [['context'], ['rateLimits'], ['cost', 'promptCache']]) {
+    const n = w.reads()
+    await $.session.measure({ changed } as never)
+    expect(w.reads()).toBe(n + 1)
+  }
+  // An engine that sends no list: everything is read.
+  const n = w.reads()
+  await $.session.measure({} as never)
+  expect(w.reads()).toBe(n + 1)
+})
+
+test('gauges: a session swap runs what is beneath first, while the old readings stand, and hands on its answer as it is', async ($, on) => {
+  const w = setup(on, { usage: QUIET })
+  const seen: [string, unknown][] = []
+  on('classic.SessionStart', (_$, e) => { seen.push([e.source, (w.last('stats') as StatsW).session.turns]); return { additionalContext: [`beneath ${e.source}`] } })
+  await start($)
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  await $.turn.complete(DONE('m') as never)
+  for (const source of ['compact', 'clear', 'resume'] as const) expect(await $.classic.SessionStart({ source })).toEqual({ additionalContext: [`beneath ${source}`] })
+  expect(seen).toEqual([['compact', 1], ['clear', 1], ['resume', 0]])
 })

@@ -7,7 +7,7 @@ import { panelTree, type PanelView } from './panel/draw'
 import type { El } from './draw'
 import { isEdit, linesOf } from './track/activity'
 import { parseTests } from './track/tests'
-import { emptyTurn, onComplete, onCost, onLines, onStart } from './track/turn'
+import { emptyTurn, onComplete, onCost, onLines, onStart, tokensOf } from './track/turn'
 import { paceOf } from './track/pace'
 import { contextOf, pushTurn, type CtxInput } from './track/context'
 import { codeOf } from './track/code'
@@ -56,6 +56,10 @@ const takeUsage = (u: { context: { percent?: number; breakdown?: CtxInput['break
   limits = u.rateLimits
   turn = onCost(turn, usdOf(u))
 }
+
+// The usage figures the panel draws. A measure that names only others (promptCache moves on nearly every request since
+// 2.1.333) reads nothing; one with no list reads everything.
+const DRAWN: readonly string[] = ['context', 'rateLimits', 'cost']
 
 const writeStats = async ($: EngineInterface) => { const v = statsOf(await $.clock.now(), null); await update($, stats, () => v) }
 
@@ -160,8 +164,8 @@ export const register: Register = (on, options) => {
     const out = await next(e)
     try {
       await boot($)
-      const at = await $.clock.now(), u = e.usage
-      const tokens = u ? u.input_tokens + u.output_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens : 0
+      const at = await $.clock.now()
+      const tokens = tokensOf(e.usage)
       if (e.agentId === undefined) {
         let usd = turn.session.costUsd
         try { usd = usdOf(await $.session.usage()) } catch (err) { fault('turn.complete: usage', err) }
@@ -176,6 +180,7 @@ export const register: Register = (on, options) => {
 
   on('session.measure', async ($, e, next) => {
     const out = await next(e)
+    if (e.changed && !e.changed.some(k => DRAWN.includes(k))) return out
     try { await boot($); takeUsage(await $.session.usage({ breakdown: 'summary' })); await writeStats($); await retick($) } catch (err) { fault('session.measure', err) }
     return out
   })
