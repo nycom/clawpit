@@ -11,7 +11,7 @@ const ROLE_OF_TYPE = new Map<string, Role>([['implementer', 'implement'], ['revi
 // One alternation per role, so the earliest word in the description decides. Whole words only, with their common endings,
 // where ASCII letters, digits and _ count as part of a word, as stageOf reads its stage words.
 const ROLE_WORD = new RegExp(String.raw`(?<![a-z0-9_])(?:(implement(?:s|ed|ing|ation)?|fix(?:es|ed|ing)?|build(?:s|ing)?|merg(?:e|es|ed|ing)|wir(?:e|es|ed|ing))`
-  + String.raw`|(review(?:s|ed|ing)?|recheck(?:s|ed|ing)?|audit(?:s|ed|ing)?)|(tests?|testing|validat(?:e|es|ed|ing|ion)|e2e|verif(?:y|ies|ied|ying|ication))`
+  + String.raw`|(review(?:s|ed|ing|ers?)?|recheck(?:s|ed|ing)?|audit(?:s|ed|ing)?)|(tests?|tested|testing|validat(?:e|es|ed|ing|ion)|e2e|verif(?:y|ies|ied|ying|ication))`
   + String.raw`|(design(?:s|ed|ing)?|plan(?:s|ned|ning)?|specs?))(?![a-z0-9_])`)
 const ROLE_OF_WORD: Role[] = ['implement', 'review', 'test', 'design']
 

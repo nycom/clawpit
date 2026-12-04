@@ -1,90 +1,35 @@
 import type { TestStat } from '../../types'
 import { clip, oneLine } from '../text'
 
-type Count = { passed: number; failed: number }
-type Summary = (streams: string[]) => Count | null
+// A runner counts only at a command position: a command's start, after &&, ||, ;, | or a newline, past wrappers (VAR=value,
+// env, time, timeout N, npx, uv run, python -m, docker compose run …) and any path. go test and Gradle print no counted summary.
+const RUNNER = /^(?:\S*\/)?(?:vitest|jest|pytest|py\.test|mocha|ava|playwright\s+test|cargo\s+test|mvnw?\s(?:.*\s)?test|claude\s+plugin\s+test)(?![\w.-])|^(?:npm|pnpm|yarn|bun)(?:\s+(?:--prefix|-w|--workspace|--filter|-F|-C|--dir|workspace)\s+\S+|\s+-\S+)*(?:\s+run(?:\s+-\S+)*)?\s+test(?!\w)/
+const WRAPPER = /^(?:\w+=\S*|env|time|cross-env|timeout(?:\s+-\S+)*\s+\S+|(?:npx|bunx)(?:\s+-\S+)*|(?:pnpm|yarn)(?:\s+(?:exec|dlx))?|(?:uv|poetry|pipenv|hatch|pdm)\s+run(?:\s+-\S+)*|(?:\S*\/)?python[\d.]*\s+-m|coverage\s+run(?:\s+-\S+)*?\s+-m|docker(?:-compose|\s+compose)\s+(?:run|exec)(?:\s+-\S+)*\s+\S+)\s+/
+// Quoted text is an argument, never a command, so a quoted | or && splits nothing.
+const isRun = (command: string) => command.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, 'Q').split(/&&|\|\||[;|\n]/).some(seg => {
+  let rest = seg.trim(), w: RegExpExecArray | null
+  while (!RUNNER.test(rest) && (w = WRAPPER.exec(rest))) rest = rest.slice(w[0].length)
+  return RUNNER.test(rest)
+})
 
-// The last match of `re` in the first stream that has one.
-const last = (re: RegExp, streams: string[]): RegExpMatchArray | null => {
-  for (const s of streams) { const all = [...s.matchAll(new RegExp(re, 'gim'))]; if (all.length) return all[all.length - 1] }
-  return null
-}
-
-// Summary lines are matched whole (`m` flag, ^ to $), so a count inside other output, a commit subject say, never reads as one.
-// A pair of lines, one count each; one missing count is zero.
-const pair = (pass: RegExp, fail: RegExp): Summary => streams => {
-  const p = last(pass, streams), f = last(fail, streams)
-  return p || f ? { passed: p ? Number(p[1]) : 0, failed: f ? Number(f[1]) : 0 } : null
-}
-// One line that lists its counts: "1 failed, 3 passed", "1 failed | 3 passed"; errors count as failed. A list with
-// neither passed nor failed in it reads as none.
-const listed = (line: RegExp): Summary => streams => {
-  const m = last(line, streams), of = (word: string) => m && new RegExp(String.raw`(\d+) ${word}\b`).exec(m[1] ?? '')
-  const p = of('passed'), f = of('failed'), e = of('errors?')
-  return p || f || e ? { passed: p ? Number(p[1]) : 0, failed: (f ? Number(f[1]) : 0) + (e ? Number(e[1]) : 0) } : null
-}
-const COUNTS = String.raw`((?:\d+ \w+(?:,\s*|\s*\|\s*)?)+)`
-const bun = pair(/^\s*(\d+) pass\s*$/, /^\s*(\d+) fail\s*$/)
-const node = pair(/^ℹ pass (\d+)\s*$/, /^ℹ fail (\d+)\s*$/)
-const bare = pair(/^\s*(\d+) passed(?: \([\d.]+m?s\))?\s*$/, /^\s*(\d+) failed\s*$/)    // playwright
-const mocha = pair(/^\s*(\d+) passing(?: \(\d+m?s\))?\s*$/, /^\s*(\d+) failing\s*$/)
-const ava = pair(/^\s*(\d+) tests? passed\s*$/, /^\s*(\d+) tests? failed\s*$/)
-const pytest = listed(new RegExp(String.raw`^=*\s*${COUNTS} in [\d.]+s(?: \([^)]*\))?\s*=*\s*$`))
-const jest = listed(new RegExp(String.raw`^Tests:\s+${COUNTS}\s*$`))
-const vitestLine = listed(new RegExp(String.raw`^\s*Tests\s+${COUNTS}\s*\(\d+\)\s*$`))
-const countsOnly = listed(new RegExp(String.raw`^\s*${COUNTS}\s*$`))
-const vitest: Summary = s => vitestLine(s) ?? countsOnly(s) ?? bare(s)
-const mvn: Summary = streams => {
-  const m = last(/Tests run:\s*(\d+),\s*Failures:\s*(\d+),\s*Errors:\s*(\d+)/, streams)
-  if (!m) return null
-  const failed = Number(m[2]) + Number(m[3])
-  return { passed: Number(m[1]) - failed, failed }
-}
-// One line per crate, so the lines add up, from the first stream that has any.
-const cargo: Summary = streams => {
-  for (const s of streams) {
-    const all = [...s.matchAll(/^test result: \w+\. (\d+) passed; (\d+) failed;/gm)]
-    if (all.length) return all.reduce((c, m) => ({ passed: c.passed + Number(m[1]), failed: c.failed + Number(m[2]) }), { passed: 0, failed: 0 })
-  }
-  return null
-}
-// A package script may run any of them: the first format that reads wins.
-const any: Summary = s => mvn(s) ?? cargo(s) ?? jest(s) ?? vitestLine(s) ?? pytest(s) ?? node(s) ?? bun(s) ?? mocha(s) ?? ava(s) ?? countsOnly(s) ?? bare(s)
-
-// A runner counts only at a command position: a command's start, after &&, ||, ;, | or a newline, past any VAR=value
-// assignments and npx, pnpm, yarn, bunx or python -m. go test and Gradle print no counted summary, so neither is listed.
-const END = String.raw`(?![\w./-])`
-const RUNNERS: [RegExp, Summary][] = [
-  [new RegExp(String.raw`^vitest${END}`), vitest],
-  [new RegExp(String.raw`^jest${END}`), jest],
-  [new RegExp(String.raw`^(?:pytest|py\.test)${END}`), pytest],
-  [new RegExp(String.raw`^playwright\s+test${END}`), bare],
-  [new RegExp(String.raw`^mocha${END}`), mocha],
-  [new RegExp(String.raw`^ava${END}`), ava],
-  [new RegExp(String.raw`^cargo\s+test${END}`), cargo],
-  [/^(?:\.\/)?mvnw?\s(?:.*\s)?test\b/, mvn],
-  [/^(?:npm|pnpm|yarn|bun)(?:\s+run)?\s+test(?!\w)/, any],
-  [new RegExp(String.raw`^claude\s+plugin\s+test${END}`), bun],
-]
-const WRAPPER = /^(?:[A-Za-z_]\w*=\S*\s+|(?:npx|bunx|pnpm(?:\s+(?:exec|dlx))?|yarn(?:\s+dlx)?|python3?\s+-m)\s+)/
-const summaryOf = (command: string): Summary | null => {
-  // Quoted text is an argument, never a command, so a quoted | or && splits nothing.
-  const segments = command.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, 'Q').split(/&&|\|\||[;|\n]/)
-  for (const seg of segments) {
-    let rest = seg.trim()
-    for (;;) {
-      const hit = RUNNERS.find(([re]) => re.test(rest))
-      if (hit) return hit[1]
-      const w = WRAPPER.exec(rest)
-      if (!w) break
-      rest = rest.slice(w[0].length)
-    }
-  }
-  return null
+// A summary line holds only counts: an optional label, "N word" items joined by , | or ;, then an optional time; or
+// node:test's 'ℹ pass 3'. So a count inside other output, a commit subject say, never reads as one.
+const ITEM = String.raw`\d+ (?:tests? )?[a-z]+(?: out)?`
+const SUMMARY = new RegExp(String.raw`^[\s=]*(?:Tests:?\s+|test result: \w+\.\s+)?${ITEM}(?:\s*[,|;]\s*${ITEM})*(?:[;,]?\s*(?:finished )?in [\d.]+\w*)?(?:\s*\([^)]*\))?[\s=]*$|^ℹ (?:pass|fail) \d+\s*$`, 'i')
+const PASS = /(\d+) (?:tests? )?pass(?:ed|ing)?\b|ℹ pass (\d+)/i, FAIL = /(\d+) (?:tests? )?fail(?:ed|ing|ures?)?\b|ℹ fail (\d+)/i, ERRORS = /(\d+) errors?\b/i
+const n = (re: RegExp, line = '') => { const m = re.exec(line); return m ? Number(m[1] ?? m[2]) : 0 }
+// The last summary line with each count, from the first stream that has one; errors count as failed beside a count.
+const countsOf = (streams: string[]): { passed: number; failed: number } | null => {
+  const mvn = streams.map(s => [...s.matchAll(/Tests run:\s*(\d+),\s*Failures:\s*(\d+),\s*Errors:\s*(\d+)/gi)].at(-1)).find(Boolean)
+  if (mvn) { const failed = Number(mvn[2]) + Number(mvn[3]); return { passed: Number(mvn[1]) - failed, failed } }
+  const lines = streams.map(s => s.split('\n').filter(l => SUMMARY.test(l)).reverse())
+  const find = (re: RegExp) => lines.map(ls => ls.find(l => re.test(l))).find(Boolean)
+  const p = find(PASS), f = find(FAIL)
+  return p || f ? { passed: n(PASS, p), failed: n(FAIL, f) + n(ERRORS, f ?? p) } : null
 }
 
 // One failing test per line: bun and `claude plugin test`, node:test, pytest, jest and vitest, playwright (the part after the last ›).
-const TIME = String.raw`(?:\s+[[(][\d.]+\s*m?s[\])])?\s*$`
+const TIME = String.raw`(?:\s+[[(][\d.]+\s*[a-z]+[\])])?\s*$`
 const FAILED = [
   new RegExp(String.raw`^\s*\(fail\)\s+(.+?)${TIME}`),
   new RegExp(String.raw`^\s*✖\s+(?!failing tests:)(.+?)${TIME}`),
@@ -104,9 +49,8 @@ const failedNames = (streams: string[]): string[] => {
 }
 
 export const parseTests = (command: string, stdout: string, stderr: string, at: number): TestStat | null => {
-  const summary = summaryOf(command)
-  if (!summary) return null
-  const out = [stdout, stderr], c = summary(out)
+  if (!isRun(command)) return null
+  const out = [stdout, stderr].map(s => s.replace(/\u001b\[[0-9;]*m/g, '')), c = countsOf(out)
   if (!c) return null
   const names = c.failed ? failedNames(out) : []
   return names.length ? { ...c, at, failedNames: names } : { ...c, at }

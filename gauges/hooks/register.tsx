@@ -200,5 +200,5 @@ export const view = async ($: EngineInterface, bodyColumns: number): Promise<Pan
   if (s.context) settles.context = settle(settles.context, s.context.pct, now)
   for (const l of s.limits) { const k = l.kind === 'five_hour' ? '5h' : '7d'; settles[k] = settle(settles[k], l.pct, now) }
   return { stats: s, crew: EMPTY_CREW, ui: u, loops: STILL, busy: turn.turn !== null, armed: false, bodyColumns, now,
-    settles: animations ? moving(settles, now) : {}, still: !animations, alone: true, ...(caught.count() ? { faults: caught.count() } : {}) }
+    settles: animations ? moving(settles, now) : {}, still: !animations, alone: true, ...(caught.summary() ? { faults: caught.summary()! } : {}) }
 }

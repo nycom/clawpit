@@ -209,4 +209,5 @@ test('roleOf: a role word counts only whole, never inside another word', () => {
   expect(roleOf('general-purpose', 'e2e checks')).toBe('test')
   expect(roleOf('general-purpose', 'cache-tax review c1')).toBe('review')
   expect(roleOf('general-purpose', 'planning the release')).toBe('design')
+  expect(roleOf('general-purpose', 'reviewers pass')).toBe('review'); expect(roleOf('general-purpose', 'tested paths')).toBe('test')
 })

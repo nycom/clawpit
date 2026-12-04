@@ -320,47 +320,47 @@ test('wiring: a desktop surface attaching sets takeover', async ($, on) => {
   expect(w.last('takeover')).toBe(true)
 })
 
-test('wiring: a session started headless, as one session starts another, takes over only once a desktop attaches', async ($, on) => {
+test('wiring: a session started headless, as one session starts another, takes over before its first agent', async ($, on) => {
   let roster: string[] = []
   const w = setup(on, { surfaces: () => roster })
   await $.session.start({ cwd: '/', surface: null, isInteractive: false })
   await $.turn.start({ text: 'go', turnId: 'm' } as never)
   await spawn($, 'design the pane')
-  expect(w.mine('takeover')).toEqual([])
+  expect(w.takenAtSpawn()).toEqual([true])
   roster = ['desktop']
   await $.session.attach({ surface: 'desktop', clientId: 'desktop:default' })
-  await spawn($, 'review the pane')
-  expect(w.takenAtSpawn()).toEqual([false, true])
+  expect(w.last('takeover')).toBe(true)
   expect(w.mine('takeover')).toHaveLength(1)
 })
 
-for (const surface of ['vscode', 'mobile'] as const)
-  test(`wiring: a session started on ${surface} with no desktop never takes over`, async ($, on) => {
-    const w = setup(on, { surfaces: () => [surface] })
-    on('tool.call', () => ({ result: {} }) as never)
-    await $.session.start({ cwd: '/', surface, isInteractive: true } as never)
-    await $.tool.call({ tool: 'Read', file_path: '/a.ts' } as never)
-    await spawn($, 'design the pane')
-    expect(w.mine('takeover')).toEqual([])
-  })
-
-test('wiring: after a reload in a headless session, neither the first agent.spawn nor a tool call takes over', async ($, on) => {
+test('wiring: after a reload in a headless session, the first agent.spawn takes over before savvy reads it', async ($, on) => {
   const w = setup(on, { surfaces: () => [] })
-  on('tool.call', () => ({ result: {} }) as never)
   await spawn($, 'design the pane')
-  await $.tool.call({ tool: 'Read', file_path: '/a.ts' } as never)
-  expect(w.takenAtSpawn()).toEqual([false])
-  expect(w.mine('takeover')).toEqual([])
+  expect(w.takenAtSpawn()).toEqual([true])
 })
 
-test('wiring: after a reload in a desktop session, the first tool call takes over before the tool runs beneath', async ($, on) => {
-  const w = setup(on, { surfaces: () => ['desktop'] })
+test('wiring: after a reload in a headless session, the first tool call takes over before the tool runs beneath', async ($, on) => {
+  const w = setup(on, { surfaces: () => [] })
   on('tool.call', () => { w.writes.push({ plugin: 'engine', key: 'tool', value: null }); return { result: {} } as never })
   await $.tool.call({ tool: 'Read', file_path: '/a.ts' } as never)
   const at = (key: string) => w.writes.findIndex(x => x.key === key)
   expect(at('takeover')).toBeGreaterThan(-1)
   expect(at('takeover')).toBeLessThan(at('tool'))
 })
+
+for (const surface of ['vscode', 'mobile'] as const)
+  test(`wiring: a session on ${surface} with no desktop never takes over; a desktop attaching does`, async ($, on) => {
+    let roster: string[] = [surface]
+    const w = setup(on, { surfaces: () => roster })
+    on('tool.call', () => ({ result: {} }) as never)
+    await $.session.start({ cwd: '/', surface, isInteractive: true } as never)
+    await $.tool.call({ tool: 'Read', file_path: '/a.ts' } as never)
+    await spawn($, 'design the pane')
+    expect(w.mine('takeover')).toEqual([])
+    roster = [surface, 'desktop']
+    await $.session.attach({ surface: 'desktop', clientId: 'desktop:default' })
+    expect(w.last('takeover')).toBe(true)
+  })
 
 // savvy-progress's session need, set through a test-only tool; an older savvy never writes the atom.
 const needer = {

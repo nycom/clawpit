@@ -26,6 +26,7 @@ const PANE_ID = 'clawpit-agents'
 // Started again at each load (register), so a reload counts and logs afresh.
 let caught = faultsOf('clawpit')
 const fault = (site: string, err: unknown) => caught.fault(site, err)
+const unlessAbsent = (site: string, err: unknown) => caught.unlessAbsent(site, err)
 const UI0: Ui = { size: 'full', open: null, shut: ['ended'], paneOpen: false }
 const STATS0: Stats = { context: null, limits: [], turn: null, tests: null, session: emptyTurn().session, code: null }
 
@@ -162,7 +163,7 @@ const readOffers = async ($: EngineInterface) => {
     const tf = rows.find(r => r.key === 'timeFormat')?.value
     hour12 = tf === '12-hour' ? true : tf === '24-hour' ? false : localeHour12()
     offers = offersOf(rows.filter(r => !refused.has(r.key)))
-  } catch (err) { fault('config list', err); offers = []; showCost = true; hour12 = localeHour12(); savvyRows = true }
+  } catch (err) { unlessAbsent('config list', err); offers = []; showCost = true; hour12 = localeHour12(); savvyRows = true }
 }
 
 // A Yes or No press on the offer shown: written as if in /config. A refused or rejected write is said once and not asked again.
@@ -185,10 +186,11 @@ const saveOffer = async ($: EngineInterface, o: Offer, yes: boolean) => {
 
 // savvy-progress stands its band down on the desktop surface while this is true and keeps drawing on every other surface.
 // Its panel auto-open stands down session-wide (known limit): a terminal on the same session gets no auto-open either.
-// Only a session with a desktop takes over: at a desktop session.start, at boot when the desktop is among the surfaces, or
-// when one attaches. A session one session starts runs with no surface until the desktop attaches, often after its first
-// agent: until then savvy keeps its own pane and band (LOCKED.md, "Takeover only with a desktop").
+// Every session but a terminal, VS Code or mobile one with no desktop takes over: a session one session starts runs with
+// no surface until the desktop attaches, often after its first agent, and by then savvy would have opened its own pane
+// (LOCKED.md, "Takeover outside the terminal"). VS Code and mobile keep savvy's pane: clawpit's draws nothing there.
 // Written only when not yet true, so the repaint it causes schedules nothing more: no render loop.
+const takesOver = (surfaces: readonly (string | null)[]) => surfaces.includes('desktop') || !surfaces.some(s => s === 'terminal' || s === 'vscode' || s === 'mobile')
 const takeOver = async ($: EngineInterface) => {
   try { if ((await read($, takeover)) !== true) await update($, takeover, () => true) } catch (err) { fault('takeover', err) }
 }
@@ -243,11 +245,11 @@ const stopOne = async ($: EngineInterface, h: string) => {
 
 // Once per plugin load: a reload inside a running session fires no session.start, so the first observer runs it there.
 const boot = ($: EngineInterface) => (booted ??= (async () => {
-  try { if ((await $.session.surfaces()).includes('desktop')) await takeOver($) } catch (err) { fault('boot: surfaces', err) }
+  try { if (takesOver(await $.session.surfaces())) await takeOver($) } catch (err) { unlessAbsent('boot: surfaces', err) }
   try { await loadStore($) } catch (err) { fault('boot: store', err) }
   await readOffers($)
   // The engine's record of panes outlives a reload; module memory and the ui atom's paneOpen do not.
-  try { if ((await $.ui.panes()).some(p => p.id === PANE_ID)) await update($, ui, u => ({ ...u, paneOpen: true })) } catch (err) { fault('boot: panes', err) }
+  try { if ((await $.ui.panes()).some(p => p.id === PANE_ID)) await update($, ui, u => ({ ...u, paneOpen: true })) } catch (err) { unlessAbsent('boot: panes', err) }
   try { seen = await read($, agents) } catch (err) { fault('boot: agents', err) }
   try { takeUsage(await $.session.usage({ breakdown: 'summary' })); await writeStats($) } catch (err) { fault('boot: usage', err) }
   try { needShown = !!needOf(await read($, need)) } catch (err) { fault('boot: need', err) }
@@ -330,7 +332,7 @@ export const register: Register = (on, options) => {
     const out = await next(e)
     reset()
     booted = null
-    if (e.surface === 'desktop') await takeOver($)
+    if (takesOver([e.surface])) await takeOver($)
     await boot($)
     return out
   })
@@ -371,9 +373,8 @@ export const register: Register = (on, options) => {
         if (e.parentAgentId) parents = { ...parents, [id]: e.parentAgentId }
         spawns[id] = { type: e.subagentType, model: out.model, description: e.description }
         if (e.resume) recorded.add(id)
-        // Once per session, on its first agent once a desktop is attached (takeover); after that only the open press. Before
-        // a desktop attaches the pane would draw nothing, so paneAsked stays false. The store keeps the session it opened
-        // for, so a reload mid-session does not open it again.
+        // Once per session, on its first agent, in every session that takes over; after that only the open press.
+        // The store keeps the session it opened for, so a reload mid-session does not open it again.
         if (!paneAsked && (await read($, takeover)) === true) {
           paneAsked = true
           const sid = await $.session.id()
@@ -628,7 +629,7 @@ export const view = async ($: EngineInterface, bodyColumns: number): Promise<{ p
   const loops = pickLoops(crew, u, busy, armed, animations)
   return {
     panel: { stats: s, crew, ui: u, loops, busy, armed, bodyColumns, now, settles: animations ? moving(settles, now) : {}, still: !animations,
-      planGrow: animations && planSince !== null && now - planSince < MOTION.fillMs, ...(caught.count() ? { faults: caught.count() } : {}) },
+      planGrow: animations && planSince !== null && now - planSince < MOTION.fillMs, ...(caught.summary() ? { faults: caught.summary()! } : {}) },
     pane: { crew, ui: u, loops, columns: bodyColumns, now, session: s.session, still: !animations, offer: offers[0] ?? null, showCost, background: shownBg, hour12, offsetMin: zoneOf(now), savvyMissing: await savvyMissing($) },
   }
 }

@@ -16,7 +16,7 @@ export { image, type El }
 export type PanelView = { stats: Stats; crew: Crew; ui: Ui; loops: LoopPlan; busy: boolean; armed: boolean; bodyColumns: number; now: number; settles: Record<string, Settle>; still?: boolean
   planGrow?: boolean    // the plan bar's fills grow: only while the plan is new
   alone?: true          // drawn by the gauges plugin, which has no Agents pane: the session column presses nothing
-  faults?: number }     // errors the plugin's hooks caught and logged since it loaded: named in the toggle's alt, before any alert
+  faults?: { count: number; site: string; message: string } }   // errors the hooks caught since the plugin loaded, and the first: in the toggle's alt, before any alert
 
 // ---------- text ----------
 // shortcut: the kit's width table runs up to ~10% short of SF Pro, so drawn widths add 10%; drop SLACK once the table is measured.
@@ -296,7 +296,7 @@ const ALONE_ALT = { full: 'Panel: gauges. Press twice for one line', gauges: 'Pa
 const toggle = (v: PanelView): El => {
   const dot = hasDot(v.ui.size, v.crew), { need } = alertsOf(v.crew)
   const why = !need ? '. An agent failed' : need === 1 && v.crew.sessionNeed ? '. Claude needs you' : '. An agent needs you'
-  const caught = v.faults ? `. ${v.faults} ${v.faults === 1 ? 'error' : 'errors'} caught, logged` : ''
+  const f = v.faults, caught = f ? `. ${f.count} ${f.count === 1 ? 'error' : 'errors'} caught, first in ${f.site}: ${clip(oneLine(f.message), 60)}` : ''
   return image('toggle', { source: svg(24, 24, at(5, 5, toggleIcon(v.ui.size, dot))), alt: `${(v.alone ? ALONE_ALT : SIZE_ALT)[v.ui.size]}${caught}${dot ? why : ''}`, width: 24, height: 24, press: 'size' }, true)
 }
 const spacer: El = { type: 'Box', props: { flexGrow: 1 } }

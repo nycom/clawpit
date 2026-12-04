@@ -58,10 +58,26 @@ test('tests: only a summary line counts, never a count inside other output', () 
   expect(parseTests('npx jest', 'log: 12 passed earlier', '', 5)).toBeNull()
   expect(parseTests('npx mocha', '  7 passing (20ms)\n  2 failing', '', 5)).toEqual({ passed: 7, failed: 2, at: 5 })
   expect(parseTests('npx ava', '  3 tests passed\n  1 test failed', '', 5)).toEqual({ passed: 3, failed: 1, at: 5 })
-  expect(parseTests('cargo test', 'test result: ok. 3 passed; 0 failed; 0 ignored\ntest result: FAILED. 2 passed; 1 failed; 0 ignored', '', 5)).toEqual({ passed: 5, failed: 1, at: 5 })
+  expect(parseTests('cargo test', 'test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s', '', 5)).toEqual({ passed: 2, failed: 1, at: 5 })
   expect(parseTests('pytest', '==== 1 failed, 2 passed, 1 error, 3 warnings in 0.50s ====', '', 5)).toEqual({ passed: 2, failed: 2, at: 5 })
 })
 test('tests: go test and Gradle print no counted summary, so they are not read as test runs', () => {
   expect(parseTests('go test ./...', 'ok  \texample.com/a\t0.01s\n--- FAIL: TestB (0.00s)\nFAIL\texample.com/b\t0.02s', '', 5)).toBeNull()
   expect(parseTests('gradle test', '3 tests completed, 1 failed', '', 5)).toBeNull()
+})
+test('tests: a runner counts past wrappers, package-manager flags and a path', () => {
+  const ok = { passed: 4, failed: 1, at: 5 }, out = '1 failed, 4 passed in 0.3s'
+  for (const c of ['uv run pytest', 'poetry run pytest -x', 'pipenv run pytest', 'hatch run pytest', 'pdm run pytest', '.venv/bin/pytest', 'python3.12 -m pytest',
+    'coverage run -m pytest', 'time pytest', 'timeout 300 pytest', 'env CI=1 pytest', 'cross-env CI=1 pytest', 'docker compose run --rm app pytest'])
+    expect(parseTests(c, out, '', 5)).toEqual(ok)
+  for (const c of ['./node_modules/.bin/vitest run', 'npx --yes vitest', 'npx -y vitest', 'npm --prefix web test', 'npm -w api test', 'npm run -s test',
+    'pnpm -r test', 'pnpm --filter api test', 'yarn workspace api test'])
+    expect(parseTests(c, out, '', 5)).toEqual(ok)
+})
+test('tests: any parenthesised duration, colour codes stripped, and errors alone are not a summary', () => {
+  expect(parseTests('npx playwright test', '  5 passed (1.2m)', '', 5)).toEqual({ passed: 5, failed: 0, at: 5 })
+  expect(parseTests('npx mocha', '  7 passing (1m)', '', 5)).toEqual({ passed: 7, failed: 0, at: 5 })
+  expect(parseTests('npx vitest', '\u001b[32m 3 passed\u001b[39m\n\u001b[31m 1 failed\u001b[39m', '', 5)).toEqual({ passed: 3, failed: 1, at: 5 })
+  expect(parseTests('npm test', '2 files, 10 errors', '', 5)).toBeNull()
+  expect(parseTests('npx playwright test', '  ✘  1 [chromium] › a.spec.ts:3:1 › logs in (1.2m)\n  1 failed', '', 5)?.failedNames).toEqual(['logs in'])
 })

@@ -1,6 +1,7 @@
 import { test, expect } from 'claude-code/testing'
 import type { Crew, CrewAgent, PlanTask } from '../types'
-import { image, panelTree, type El } from '../hooks/panel/draw'
+import { image, panelTree, type El, type PanelView } from '../hooks/panel/draw'
+type PanelFaults = NonNullable<PanelView['faults']>
 import { contrast, FONT, SURFACE, TOKENS } from '../hooks/tokens'
 import { icon } from '../hooks/icons'
 import { crab } from '../hooks/crab'
@@ -905,10 +906,12 @@ test('panel: from 40 to 120 cells the folded column draws its "background" label
   expect(cut).toEqual([])
 })
 
-test('panel: caught errors are counted in the toggle\'s alt, before any alert, and none says nothing', () => {
-  const v = viewOf('hydra'), alt = (faults?: number) => propsOf(find(panelTree({ ...v, ...(faults === undefined ? {} : { faults }) }), 'toggle')!).alt
-  expect(alt()).not.toMatch(/error/); expect(alt(0)).toBe(alt())
-  expect(alt(1)).toBe(`${alt()}. 1 error caught, logged`); expect(alt(4)).toBe(`${alt()}. 4 errors caught, logged`)
-  const f = viewOf('failed'), folded = { ...f, ui: { ...f.ui, size: 'gauges' as const }, faults: 2 }
-  expect(propsOf(find(panelTree(folded), 'toggle')!).alt).toBe('Panel: agents folded. Show one line. 2 errors caught, logged. An agent failed')
+test('panel: caught errors are counted in the toggle\'s alt with the first one, before any alert, and none says nothing', () => {
+  const v = viewOf('hydra'), alt = (faults?: PanelFaults) => propsOf(find(panelTree({ ...v, ...(faults ? { faults } : {}) }), 'toggle')!).alt
+  expect(alt()).not.toMatch(/error/)
+  expect(alt({ count: 1, site: 'boot: store', message: 'store down' })).toBe(`${alt()}. 1 error caught, first in boot: store: store down`)
+  const long = alt({ count: 4, site: 'tool.call', message: `a\nb ${'x'.repeat(80)}` }), said = long.slice(`${alt()}. 4 errors caught, first in tool.call: `.length)
+  expect(long.startsWith(`${alt()}. 4 errors caught, first in tool.call: a b x`)).toBe(true); expect(said.endsWith('…')).toBe(true); expect(said.length).toBeLessThanOrEqual(60)
+  const f = viewOf('failed'), folded = { ...f, ui: { ...f.ui, size: 'gauges' as const }, faults: { count: 2, site: 'tick', message: 'x' } }
+  expect(propsOf(find(panelTree(folded), 'toggle')!).alt).toBe('Panel: agents folded. Show one line. 2 errors caught, first in tick: x. An agent failed')
 })
