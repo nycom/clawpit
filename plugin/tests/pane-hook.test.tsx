@@ -139,6 +139,17 @@ test('pane hook: after a reload in a new session, the first spawn opens the pane
   expect(w.store.get('paneAutoOpenedFor')).toBe('s0')
 })
 
+// VS Code, mobile and the terminal with no desktop keep savvy-progress's pane: clawpit's would be empty there.
+for (const surfaces of [['vscode'], ['mobile'], ['terminal']])
+  test(`pane hook: with no desktop attached (${surfaces.join(',')}), no spawn opens the pane`, { plugins: [savvy] }, async ($, on) => {
+    const w = setup(on, { surfaces })
+    await $.session.start({ cwd: '/', surface: surfaces[0] as never, isInteractive: true })
+    await spawn($, 'fix the cache')
+    await spawn($, 'write the docs')
+    expect(w.opens).toEqual([])
+    expect(w.store.get('paneAutoOpenedFor')).toBeUndefined()
+  })
+
 test('pane hook: after a reload with the pane still up, the first observer sets paneOpen', async ($, on) => {
   const w = setup(on, { store: { size: 'gauges' }, surfaces: ['desktop'], panes: [PANE] })
   const ui = await pane($)

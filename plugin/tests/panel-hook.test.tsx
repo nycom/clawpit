@@ -428,3 +428,19 @@ test('panel hook: a chip press opens the Agents pane with that agent\'s drawer o
   expect(closes).toEqual([])
   await ui.unmount()
 })
+
+test('wiring: caught errors are counted in the toggle\'s alt', async ($, on) => {
+  const usage: { context: unknown } = { ...USAGE }
+  setup(on, { surfaces: ['desktop'], usage })
+  on('session.measure', (_$, e) => ({ changed: e.changed }))
+  await start($)
+  const ui = await band($)
+  // This stand-in engine answers no config list or panes, so boot has caught some already.
+  const caught = async () => Number(/\. (\d+) errors? caught, first in /.exec((await image(ui, 'toggle'))?.alt ?? '')?.[1] ?? 0)
+  const before = await caught()
+  usage.context = null   // unreadable: each measure's usage read throws
+  for (let i = 0; i < 3; i++) await $.session.measure({ changed: ['context'] } as never)
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  expect(await caught()).toBe(before + 3)
+  await ui.unmount()
+})

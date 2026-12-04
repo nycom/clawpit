@@ -780,3 +780,11 @@ test('pane: showCost false hides the agent cost in the head and its alt and in t
   expect(words(head(off))).not.toContain('≈$'); expect(String(head(off).props!.alt)).not.toContain('≈$')
   expect(words(drawer(off))).not.toContain('cost'); expect(words(drawer(off))).toContain('context 62%')
 })
+
+test('pane: the head counts an ended run that failed as failed, not done', () => {
+  const v = paneViewOf('idle'), a = v.crew.ended[0] ?? paneViewOf('hydra').crew.ended[0]
+  const failedEnd = { ...a, id: 'gone', prop: 'fail' as const }
+  const t = paneTree({ ...v, crew: { ...v.crew, agents: [], ended: [failedEnd], counts: { need: 0, failed: 0, running: 0, done: 0 } } })
+  expect(words(find(t, 'head'))).toContain('1 failed · 0 running · 0 done')
+  expect(String(inner(find(t, 'head')!).alt)).toContain('1 failed · 0 running · 0 done')
+})

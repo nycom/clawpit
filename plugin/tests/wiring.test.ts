@@ -348,6 +348,20 @@ test('wiring: after a reload in a headless session, the first tool call takes ov
   expect(at('takeover')).toBeLessThan(at('tool'))
 })
 
+for (const surface of ['vscode', 'mobile'] as const)
+  test(`wiring: a session on ${surface} with no desktop never takes over; a desktop attaching does`, async ($, on) => {
+    let roster: string[] = [surface]
+    const w = setup(on, { surfaces: () => roster })
+    on('tool.call', () => ({ result: {} }) as never)
+    await $.session.start({ cwd: '/', surface, isInteractive: true } as never)
+    await $.tool.call({ tool: 'Read', file_path: '/a.ts' } as never)
+    await spawn($, 'design the pane')
+    expect(w.mine('takeover')).toEqual([])
+    roster = [surface, 'desktop']
+    await $.session.attach({ surface: 'desktop', clientId: 'desktop:default' })
+    expect(w.last('takeover')).toBe(true)
+  })
+
 // savvy-progress's session need, set through a test-only tool; an older savvy never writes the atom.
 const needer = {
   name: 'savvy-progress',
@@ -442,7 +456,7 @@ test('setup command: one dialog per boolean or choice row, answers written at th
     ['Show cost', 'Show the cost?', ['On (current)', 'Off']],
   ])
   expect(c.sets).toEqual([{ key: 'savvy-progress.sessionNeed', value: 'both' }, { key: 'clawpit.animations', value: false }])
-  expect(out.text).toBe('Saved 2 settings. 1 other settings are edited in /config.')
+  expect(out.text).toBe('Saved 2 settings. 1 other setting is edited in /config.')
   expect(w.store.has('setupPending')).toBe(false)
 })
 
@@ -466,7 +480,7 @@ test('setup command: a dismissed dialog ends the walk and the earlier answers ar
   const out = await setupRun($)
   expect(c.asked).toHaveLength(2)
   expect(c.sets).toEqual([{ key: 'savvy-progress.sessionNeed', value: 'ask' }])
-  expect(out.text).toBe('Saved 1 setting. 1 other settings are edited in /config.')
+  expect(out.text).toBe('Saved 1 setting. 1 other setting is edited in /config.')
 })
 
 test('setup command: Other text is ignored unless it equals an option; an unchanged answer is not written', async ($, on) => {

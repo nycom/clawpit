@@ -8,8 +8,11 @@ export type CrewInput = { flow: SavvyFlow | null; runs: SavvyRun[]; parents: Rec
 
 const ROLE_OF_TYPE = new Map<string, Role>([['implementer', 'implement'], ['reviewer', 'review'], ['validator', 'test'], ['designer', 'design'], ['Plan', 'design'],
   ['architect-reviewer', 'design'], ['Explore', 'explore'], ['researcher', 'explore'], ['dev-researcher', 'explore']])
-// One alternation per role, so the earliest word in the description decides.
-const ROLE_WORD = /(implement|fix|build|merge|wire)|(review|recheck|audit)|(test|validat|e2e|verify)|(design|plan|spec)/
+// One alternation per role, so the earliest word in the description decides. Whole words only, with their common endings,
+// where ASCII letters, digits and _ count as part of a word, as stageOf reads its stage words.
+const ROLE_WORD = new RegExp(String.raw`(?<![a-z0-9_])(?:(implement(?:s|ed|ing|ation)?|fix(?:es|ed|ing)?|build(?:s|ing)?|merg(?:e|es|ed|ing)|wir(?:e|es|ed|ing))`
+  + String.raw`|(review(?:s|ed|ing|ers?)?|recheck(?:s|ed|ing)?|audit(?:s|ed|ing)?)|(tests?|tested|testing|validat(?:e|es|ed|ing|ion)|e2e|verif(?:y|ies|ied|ying|ication))`
+  + String.raw`|(design(?:s|ed|ing)?|plan(?:s|ned|ning)?|specs?))(?![a-z0-9_])`)
 const ROLE_OF_WORD: Role[] = ['implement', 'review', 'test', 'design']
 
 export const roleOf = (type: string, description: string): Role => {
@@ -89,7 +92,7 @@ export const crewOf = (i: CrewInput): Crew => {
   const lead = timed?.kind ?? [...running].sort((a, b) => b.startedAt - a.startedAt)[0]?.kind ?? waits[0]?.kind ?? 'failed'
   return {
     title: plan ? plan.title : 'Subagents', agents, ended,
-    counts: { need: count('need'), failed: count('failed'), running: count('running'), done: ended.length },
+    counts: { need: count('need'), failed: count('failed'), running: count('running'), done: ended.filter(a => a.prop !== 'fail').length },
     costUsd: all.reduce((sum, a) => sum + a.costUsd, 0), leftMin: minutes.length ? Math.max(...minutes) : null, plan,
     ...(need ? { sessionNeed: need } : {}),
     ...(bg.length ? { background: { running: running.length, waiting: waits.length, failed, ...(timed ? { next: { kind: timed.kind, nextAt: timed.nextAt! } } : {}), lead } } : {}),

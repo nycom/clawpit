@@ -167,3 +167,16 @@ test('gauges: with animations on a moved reading sweeps its needle once', async 
   expect(src).toMatch(/animation|transition/); expect(src).not.toContain('infinite')
   await ui.unmount()
 })
+
+test('gauges: caught errors are counted in the toggle\'s alt', async ($, on) => {
+  const w = setup(on)
+  await start($)
+  const ui = await band($)
+  const caught = async () => Number(/\. (\d+) errors? caught, first in /.exec((await image(ui, 'toggle'))?.alt ?? '')?.[1] ?? 0)
+  const before = await caught()
+  w.setUsage({ ...USAGE, context: null })   // unreadable: each measure's usage read throws
+  for (let i = 0; i < 3; i++) await $.session.measure({ changed: ['context'] } as never)
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  expect(await caught()).toBe(before + 3)
+  await ui.unmount()
+})

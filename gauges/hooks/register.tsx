@@ -11,6 +11,7 @@ import { emptyTurn, onComplete, onCost, onLines, onStart } from './track/turn'
 import { paceOf } from './track/pace'
 import { contextOf, pushTurn, type CtxInput } from './track/context'
 import { codeOf } from './track/code'
+import { faultsOf } from './faults'
 
 // clawpit's panel above the prompt, drawn alone: the gauges, no crew and no Agents pane. The drawing and the trackers
 // are byte copies of clawpit's (scripts/sync-gauges.sh). This wiring is a hand-cut copy of clawpit's usage wiring in
@@ -35,7 +36,9 @@ let ticker: Timer | null = null
 let period = 0
 let booted: Promise<void> | null = null
 let animations = true                           // the `animations` setting, read at each load: off draws nothing that moves
-let errors = 0
+// Started again at each load (register), so a reload counts and logs afresh.
+let caught = faultsOf('clawpit-gauges')
+const fault = (site: string, err: unknown) => caught.fault(site, err)
 
 const reset = () => {
   turn = emptyTurn(); tests = null; ctx = {}; ctxHistory = []; limits = []; settles = {}
@@ -61,7 +64,7 @@ const writeStats = async ($: EngineInterface) => { const v = statsOf(await $.clo
 const periodOf = (now: number) => (turn.turn ? 1000 : tests || paceOf(limits, now).length ? 60_000 : 0)
 
 const writeTick = async ($: EngineInterface) => {
-  try { const at = await $.clock.now(); await update($, tick, () => at); await retick($) } catch { errors += 1 }
+  try { const at = await $.clock.now(); await update($, tick, () => at); await retick($) } catch (err) { fault('tick', err) }
 }
 
 const retick = async ($: EngineInterface) => {
@@ -74,9 +77,9 @@ const retick = async ($: EngineInterface) => {
 
 // Once per plugin load: a reload inside a running session fires no session.start, so the first observer runs it there.
 const boot = ($: EngineInterface) => (booted ??= (async () => {
-  try { const size = parseSize(await $.store.get('size')); await update($, ui, () => ({ ...UI0, size })) } catch { errors += 1 }
-  try { takeUsage(await $.session.usage({ breakdown: 'summary' })); await writeStats($) } catch { errors += 1 }
-  try { await retick($) } catch { errors += 1 }
+  try { const size = parseSize(await $.store.get('size')); await update($, ui, () => ({ ...UI0, size })) } catch (err) { fault('boot: store', err) }
+  try { takeUsage(await $.session.usage({ breakdown: 'summary' })); await writeStats($) } catch (err) { fault('boot: usage', err) }
+  try { await retick($) } catch (err) { fault('boot: tick', err) }
 })())
 
 // The pure tree is rebuilt with the surface's own elements; a surface module loads only from a <Client> written here.
@@ -98,6 +101,7 @@ const failedLine = (kind: string): RenderElement => ({
 })
 
 export const register: Register = (on, options) => {
+  caught = faultsOf('clawpit-gauges')
   animations = options.animations !== false
   on('session.start', async ($, e, next) => {
     const out = await next(e)
@@ -121,7 +125,7 @@ export const register: Register = (on, options) => {
       if (tests !== before) await retick($)
       // Awaited into a local first: `turn` is read only after the await, so a hook that ran meanwhile is not undone.
       if (e.agentId === undefined) { const usd = usdOf(await $.session.usage()); turn = onCost(turn, usd) }
-    } catch { errors += 1 }
+    } catch (err) { fault('tool.call', err) }
     return out
   })
 
@@ -131,12 +135,12 @@ export const register: Register = (on, options) => {
       await boot($)
       if (e.agentId === undefined) {
         let usd = turn.session.costUsd
-        try { usd = usdOf(await $.session.usage()) } catch { errors += 1 }
+        try { usd = usdOf(await $.session.usage()) } catch (err) { fault('turn.start: usage', err) }
         turn = onStart(turn, await $.clock.now(), usd)
         await writeStats($)
         await retick($)
       }
-    } catch { errors += 1 }
+    } catch (err) { fault('turn.start', err) }
     return out
   })
 
@@ -148,19 +152,19 @@ export const register: Register = (on, options) => {
       const tokens = u ? u.input_tokens + u.output_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens : 0
       if (e.agentId === undefined) {
         let usd = turn.session.costUsd
-        try { usd = usdOf(await $.session.usage()) } catch { errors += 1 }
+        try { usd = usdOf(await $.session.usage()) } catch (err) { fault('turn.complete: usage', err) }
         if (ctx.breakdown) ctxHistory = pushTurn(ctxHistory, ctx.breakdown.totalTokens)
         turn = onComplete(turn, { isMain: true, durationMs: e.durationMs, tokens }, at, usd)
         await writeStats($)
         await retick($)
       } else turn = onComplete(turn, { isMain: false, durationMs: e.durationMs, tokens }, at, null)
-    } catch { errors += 1 }
+    } catch (err) { fault('turn.complete', err) }
     return out
   })
 
   on('session.measure', async ($, e, next) => {
     const out = await next(e)
-    try { await boot($); takeUsage(await $.session.usage({ breakdown: 'summary' })); await writeStats($); await retick($) } catch { errors += 1 }
+    try { await boot($); takeUsage(await $.session.usage({ breakdown: 'summary' })); await writeStats($); await retick($) } catch (err) { fault('session.measure', err) }
     return out
   })
 
@@ -168,7 +172,7 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.surface !== 'desktop' || e.props.hasSurvey) return next(e)
     return liveOf($, e)(panelTree(await view($, e.props.bodyColumns)))
-  }).catch((_$, _e, next) => { errors += 1; return failedLine(next.error.kind) })
+  }).catch((_$, _e, next) => { fault('panel render', next.error); return failedLine(next.error.kind) })
 
   // With clawpit installed its own panel holds the gauges: this row steps out of the band whenever a clawpit row is in it.
   on('ui.render', { component: 'AbovePromptList' }, ($, e, next) =>
@@ -181,8 +185,8 @@ export const register: Register = (on, options) => {
       const press = (e.data as { press?: unknown } | null)?.press
       if (press === 'size') await $.store.set('size', (await update($, ui, u => ({ ...u, size: nextSize(u.size) }))).size)
       // Queued until the session is idle, so not awaited: the press answers at once, one command per press.
-      else if (press === 'usage' || press === 'context' || press === 'compact') void $.command.run({ command: press }).catch(() => { errors += 1 })
-    } catch { errors += 1 }
+      else if (press === 'usage' || press === 'context' || press === 'compact') void $.command.run({ command: press }).catch(err => fault('press: command', err))
+    } catch (err) { fault('press', err) }
     return {}
   })
 }
@@ -191,10 +195,10 @@ export const view = async ($: EngineInterface, bodyColumns: number): Promise<Pan
   const u = await read($, ui)
   await read($, tick); await read($, stats)   // read only to subscribe the drawing to the repaints
   let code: Stats['code'] = null
-  try { code = codeOf(await read($, { plugin: 'ponytail', key: 'band' } as const)) } catch { errors += 1 }
+  try { code = codeOf(await read($, { plugin: 'ponytail', key: 'band' } as const)) } catch (err) { fault('ponytail band', err) }
   const now = await $.clock.now(), s = statsOf(now, code)
   if (s.context) settles.context = settle(settles.context, s.context.pct, now)
   for (const l of s.limits) { const k = l.kind === 'five_hour' ? '5h' : '7d'; settles[k] = settle(settles[k], l.pct, now) }
   return { stats: s, crew: EMPTY_CREW, ui: u, loops: STILL, busy: turn.turn !== null, armed: false, bodyColumns, now,
-    settles: animations ? moving(settles, now) : {}, still: !animations, alone: true }
+    settles: animations ? moving(settles, now) : {}, still: !animations, alone: true, ...(caught.summary() ? { faults: caught.summary()! } : {}) }
 }

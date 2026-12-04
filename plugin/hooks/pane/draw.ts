@@ -147,7 +147,8 @@ const activityRuns = (a: CrewAgent, now: number, full = false): Run[] => {
 }
 
 const head = (crew: Crew, W: number, cost: boolean): El => {
-  const title = clean(crew.title, 60), c = { ...crew.counts, need: alertsOf(crew).need }
+  // An ended run that failed is counted failed with the held ones, never done.
+  const title = clean(crew.title, 60), c = { ...crew.counts, need: alertsOf(crew).need, failed: crew.counts.failed + crew.ended.filter(a => a.prop === 'fail').length }
   const part = (count: number, label: string, cls: string): Run[] => [[String(count), cls, 600], [` ${label}`, cls]]
   const counts: Run[] = [
     ...(c.need ? [...part(c.need, 'needs you', 'er'), [' · ', 'muted'] as Run] : []),

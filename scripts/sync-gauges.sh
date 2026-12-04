@@ -7,7 +7,7 @@ ROOT=${GAUGES_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}
 cd "$ROOT"
 
 # The one list of copied files, relative to plugin/hooks/ and gauges/hooks/.
-FILES=(draw.ts crab.ts icons.ts tokens.ts text.ts model.ts client/image.tsx
+FILES=(draw.ts crab.ts icons.ts tokens.ts text.ts model.ts faults.ts client/image.tsx
   panel/draw.ts panel/columns.ts panel/fold.ts
   track/activity.ts track/context.ts track/pace.ts track/turn.ts track/tests.ts track/code.ts)
 OWN=(register.tsx hooks.json)
