@@ -110,6 +110,7 @@ scripts/leak-check.sh, preview.sh    existing
 | `ui` | `Ui` | Client presses (`view` by the `costs` and `crew` presses), pane open/close, `session.start` (restores `size` from `$.store`) | panel, pane |
 | `tick` | `number` | 1 Hz while a main turn or any agent runs; once a minute while a tests column, an armed failed chip or a limit column is on screen; never otherwise | panel, pane |
 | `idleSince` | `number \| null` | main `turn.complete` sets it, main `turn.start` clears it | failed-chip arming |
+| `readings` | `Readings \| null` | With each `stats` write; nulled on a reset (`/clear`, `/resume`, a new session). Stamped with the session id and the write time (added 2026-12-05) | clawpit itself, at a reload's first boot: taken back only for the same session and when written within 30 minutes |
 
 ### Read from savvy-progress (`plugin: 'savvy-progress'`)
 
@@ -277,7 +278,7 @@ Cap: 30 lines per agent, oldest dropped. Newest first when drawn. Runs that leav
 - While the turn runs: lines add up from 6.1 for every loop (subagent edits count toward the turn they ran in). Live cost is `usage.cost.usd - cost0`, refreshed on each `session.measure` and after each main-loop tool call; `null` where the host keeps no ledger (`cost?`, `d.ts:13078-13083`).
 - Main `turn.complete`: `lastTurnUsd` = the final delta, `turns += 1`, `agentMs += durationMs`, `idleSince = now`, `turn = null`. A delta that is not `null` is pushed onto `turnCosts`, which keeps the last 20.
 - Every `turn.complete` (main or agent) with `usage`: `tokens +=` input + output + cache read + cache creation. (Superseded in 0.2.0: cache reads are left out, as in savvy-progress.)
-- Session figures count from this plugin load; a resumed session starts them at zero. The session cost itself is the engine's running total and is not reset.
+- Session figures count from this plugin load; a resumed session starts them at zero. The session cost itself is the engine's running total and is not reset. (Amended 2026-12-05: a plugin reload keeps the figures through the `readings` atom; a `/clear`, a `/resume` or a new session restarts them.)
 
 ### 6.5 Tests (`track/tests.ts`)
 
