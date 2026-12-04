@@ -567,3 +567,78 @@ test('wiring: a measure that names only figures the panel does not draw reads no
   await $.session.measure({} as never)
   expect(reads).toBe(n + 1)
 })
+
+// D35: the per-turn readings live in clawpit's own readings atom, so a plugin reload keeps them; a reset clears them.
+type R = { v: number; turn: { session: { turns: number; tokens: number } }; tests: unknown; ctxHistory: number[]; logs: Record<string, unknown[]> }
+const LOG = { kind: 'step', text: 'step 2 of 4', at: T0 - 1000 }
+const KEPT = { v: 1, turn: { turn: null, cost0: 1, idleSince: T0 - 5000, session: { costUsd: 1, lastTurnUsd: 0.5, turns: 3, tokens: 900, agentMs: 60_000, turnCosts: [0.25, 0.25, 0.5] } },
+  tests: { passed: 12, failed: 1, at: T0 - 2000 }, ctxHistory: [1000, 2000, 3000], logs: { w1: [LOG] } }
+// What a reload leaves: the engine still holds the readings atom (and savvy's agents) as the last load wrote them. Read
+// through state.get until clawpit writes its own readings again.
+const keep = (on: OnT, w: ReturnType<typeof setup>, kept: unknown = KEPT, runs?: unknown[]) => {
+  on('state.get', (_$, e, next) => {
+    const written = w.mine('readings').length > 0
+    const k = e as { plugin?: string; key?: string }
+    if (k.plugin === 'clawpit' && k.key === 'readings' && !written) return { value: { value: kept, version: 1 } } as never
+    if (k.plugin === 'savvy-progress' && k.key === 'agents' && runs) return { value: { value: runs, version: 1 } } as never
+    return next(e)
+  })
+}
+// costUsd: the session's own usage, read again at boot.
+const FRESH = { v: 1, turn: { turn: null, cost0: null, idleSince: null, session: { costUsd: 1, lastTurnUsd: null, turns: 0, tokens: 0, agentMs: 0 } }, tests: null, ctxHistory: [], logs: {} }
+
+test('wiring: each main turn writes the readings beside the stats', async ($, on) => {
+  const w = setup(on)
+  await start($)
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  await done($, undefined)
+  const r = w.last('readings') as R
+  expect(r.v).toBe(1)
+  expect(r.turn.session).toMatchObject({ turns: 1, tokens: 121 })
+})
+
+test('wiring: after a reload the first observer takes the readings back, and the next turn counts on from them', async ($, on) => {
+  const w = setup(on)
+  keep(on, w)
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  const s = w.last('stats') as { tests: unknown; session: { turns: number } }
+  expect(s.tests).toEqual(KEPT.tests)
+  expect(s.session.turns).toBe(3)
+  await done($, undefined)
+  expect((w.last('stats') as { session: { turns: number; tokens: number } }).session).toMatchObject({ turns: 4, tokens: 1021 })
+  const r = w.last('readings') as R
+  expect(r.ctxHistory).toEqual(KEPT.ctxHistory)
+  expect(r.tests).toEqual(KEPT.tests)
+})
+
+test('wiring: kept step logs come back for the runs savvy still lists', async ($, on) => {
+  const w = setup(on)
+  keep(on, w, KEPT, [{ id: 'w1', type: 'implementer', description: 'fix the cache', model: 'claude-opus-5-5', status: 'running',
+    startedAt: T0 - 9000, contextTokens: 0, contextMax: 200_000, costUsd: 0 }])
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  expect((w.last('readings') as R).logs).toEqual({ w1: [LOG] })
+})
+
+for (const source of ['clear', 'resume'] as const)
+  test(`wiring: a /${source} after a reload clears the kept readings`, async ($, on) => {
+    const w = setup(on)
+    on('classic.SessionStart', () => ({}) as never)
+    keep(on, w)
+    await $.classic.SessionStart({ source } as never)
+    expect(w.last('readings')).toEqual(FRESH)
+    expect((w.last('stats') as { tests: unknown; session: { turns: number } }).session.turns).toBe(0)
+  })
+
+test('wiring: a new session clears the kept readings', async ($, on) => {
+  const w = setup(on)
+  keep(on, w)
+  await start($)
+  expect(w.last('readings')).toEqual(FRESH)
+})
+
+test('wiring: kept readings of another shape are not taken', async ($, on) => {
+  const w = setup(on)
+  keep(on, w, { ...KEPT, v: 2 })
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  expect((w.last('stats') as { tests: unknown; session: { turns: number } }).session.turns).toBe(0)
+})
