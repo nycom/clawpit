@@ -24,10 +24,11 @@ const setup = (on: OnT, o: { store?: Record<string, unknown>; usage?: unknown } 
   on('session.measure', (_$, e) => ({ changed: e.changed }))
   const commands: string[] = []
   on('command.run', (_$, e) => { commands.push(e.command); return { text: '' } })
-  const writes: { key: string }[] = []
-  on('state.set', (_$, e, next) => { if (e.plugin === 'clawpit-gauges') writes.push({ key: e.key }); return next(e) })
+  const writes: { key: string; value: unknown }[] = []
+  on('state.set', (_$, e, next) => { if (e.plugin === 'clawpit-gauges') writes.push({ key: e.key, value: e.value }); return next(e) })
   on('ui.render', (h, e) => h.ui.resolve(e).Box({ key: 'beneath', children: [] }))
-  return { clock, store, commands, ticks: () => writes.filter(w => w.key === 'tick').length, setUsage: (u: unknown) => { usage = u } }
+  return { clock, store, commands, ticks: () => writes.filter(w => w.key === 'tick').length, setUsage: (u: unknown) => { usage = u },
+    count: () => writes.length, last: (key: string) => writes.filter(w => w.key === key).at(-1)?.value }
 }
 
 const start = ($: $T, surface: 'desktop' | 'terminal' = 'desktop') => $.session.start({ cwd: '/', surface, isInteractive: true })
@@ -179,4 +180,66 @@ test('gauges: caught errors are counted in the toggle\'s alt', async ($, on) => 
   await $.turn.start({ text: 'go', turnId: 'm' } as never)
   expect(await caught()).toBe(before + 3)
   await ui.unmount()
+})
+
+type StatsW = { context: { turnsLeft: number | null } | null; turn: unknown; tests: unknown; session: Record<string, unknown> }
+const DONE = (turnId: string, o: Record<string, unknown> = {}) => ({ reason: 'answer', answer: '', durationMs: 3_000, isAborted: false, turnId, ...o })
+const FRESH = { lastTurnUsd: null, turns: 0, tokens: 0, agentMs: 0 }
+const QUIET = { ...USAGE, rateLimits: [] }
+
+test('gauges: a /clear or a /resume starts the readings over; a compaction, a start-up and a branch keep them', async ($, on) => {
+  const w = setup(on, { usage: QUIET })
+  on('classic.SessionStart', () => ({}))
+  on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: '12 pass\n0 fail', stderr: '', interrupted: false } }) as never)
+  const stats = () => w.last('stats') as StatsW
+  await start($)
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  await $.tool.call({ tool: 'Bash', command: 'npm test' } as never)
+  w.setUsage({ ...QUIET, cost: { usd: 5 } })
+  await $.turn.complete(DONE('m', { usage: { model: 'claude-opus-5-5', input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 5, cache_creation_input_tokens: 1 } }) as never)
+  expect(stats().session).toEqual({ costUsd: 5, lastTurnUsd: 2, turns: 1, tokens: 126, agentMs: 3_000, turnCosts: [2] })
+  expect(stats().tests).not.toBeNull()
+  const writes = w.count()
+  const kept = await $.classic.SessionStart({ source: 'compact' })
+  await $.classic.SessionStart({ source: 'startup' })
+  await $.classic.SessionStart({ source: 'fork' })
+  expect(w.count()).toBe(writes)
+  w.setUsage({ ...QUIET, cost: { usd: 0 } })
+  expect(await $.classic.SessionStart({ source: 'clear' })).toEqual(kept)
+  expect(stats().session).toEqual({ costUsd: 0, ...FRESH })
+  expect(stats().turn).toBeNull()
+  expect(stats().tests).toBeNull()
+  const at = w.ticks()
+  await w.clock.advance(600_000)
+  expect(w.ticks()).toBe(at)
+  await $.turn.start({ text: 'go', turnId: 'n' } as never)
+  await $.turn.complete(DONE('n') as never)
+  expect(stats().session.turns).toBe(1)
+  w.setUsage({ ...QUIET, cost: { usd: 7 } })
+  await $.classic.SessionStart({ source: 'resume' })
+  expect(stats().session).toEqual({ costUsd: 7, ...FRESH })
+})
+
+test('gauges: the context history starts over on a /clear, not on a compaction', async ($, on) => {
+  const breakdown = { percentage: 30, totalTokens: 60_000, rawMaxTokens: 200_000, isAutoCompactEnabled: false, categories: [] }
+  const w = setup(on, { usage: { ...USAGE, context: { window: 200_000, percent: 30, breakdown } } })
+  on('classic.SessionStart', () => ({}))
+  const turnsLeft = () => (w.last('stats') as StatsW).context?.turnsLeft
+  let n = 0
+  const turnAt = async (totalTokens: number) => {
+    breakdown.totalTokens = totalTokens
+    await $.session.measure({ changed: ['context'] } as never)
+    await $.turn.start({ text: 'go', turnId: `t${++n}` } as never)
+    await $.turn.complete(DONE(`t${n}`) as never)
+  }
+  await start($)
+  for (const t of [60_000, 70_000, 80_000]) await turnAt(t)
+  expect(turnsLeft()).toBe(12)
+  await $.classic.SessionStart({ source: 'compact' })
+  await turnAt(90_000)
+  expect(turnsLeft()).toBe(11)
+  await $.classic.SessionStart({ source: 'clear' })
+  expect(turnsLeft()).toBeNull()
+  await turnAt(100_000)
+  expect(turnsLeft()).toBeNull()
 })
