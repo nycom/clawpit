@@ -562,6 +562,51 @@ test('pane hook: a savvy-progress with settings but no atom yet (an older one) g
   await ui.unmount()
 })
 
+// savvy-progress builds by their atom contract (savvy-progress.contract, written at boot): none up to 1.5.0, 1 since 1.6.0,
+// a higher number from a build newer than this clawpit, or a value that is no contract number. Each writes its agents too.
+// A test plugin is loaded as a module of its own, so the build's contract comes in on the boot call.
+const savvyBuild = {
+  name: 'savvy-progress',
+  register(on: OnT) {
+    on('tool.call', { tool: 'savvy-boot' }, async ($, e) => {
+      const c = (e as unknown as { contract?: { value: unknown } }).contract
+      if (c) await $.state.set({ plugin: 'savvy-progress', key: 'contract' }, c.value as never)
+      return { result: {} } as never
+    })
+    on('tool.call', { tool: 'savvy-set' }, async ($, e) => {
+      await $.state.set({ plugin: 'savvy-progress', key: 'agents' }, (e as unknown as { runs: never }).runs)
+      return { result: {} } as never
+    })
+  },
+}
+const boot = ($: $T, contract: unknown) => $.tool.call({ tool: 'savvy-boot', ...(contract === undefined ? {} : { contract: { value: contract } }) } as never)
+const SAVVY_CONTRACTS = { 'up to 1.5.0': undefined, '1.6.0': 1, newer: 2, 'not a whole number': 1.5, 'a string': '2', zero: 0 } as const
+
+for (const [build, contract] of Object.entries(SAVVY_CONTRACTS)) {
+  test(`pane hook: savvy contract fixture (${build}): the agents draw as ever`, { plugins: [savvyBuild] }, async ($, on) => {
+    setup(on)
+    await start($)
+    await boot($, contract)
+    const ui = await pane($)
+    await setRuns($, [run('w1', 'fix the cache')])
+    expect((await client(ui, 'row-w1'))?.alt).toMatch(/^fix the cache, /)
+    await setRuns($, [run('w1', 'fix the cache'), run('w2', 'read the tests')])
+    expect((await client(ui, 'row-w2'))?.alt).toMatch(/^read the tests, /)
+    await ui.unmount()
+  })
+}
+
+test('pane hook: a savvy-progress that wrote its contract is not missing, even before its stage words and with no settings rows', { plugins: [savvyBuild] }, async ($, on) => {
+  setup(on)
+  on('config.list', () => ({ value: [] }) as never)
+  await start($)
+  const ui = await pane($)
+  expect(await hintOf(ui)).toBe(MISSING)
+  await boot($, 1)
+  expect(await hintOf(ui)).toBe(EMPTY)
+  await ui.unmount()
+})
+
 test('pane hook: /clawpit-setup answering the session-need row takes the one-time row down', { plugins: [savvy, menu] }, async ($, on) => {
   setup(on)
   const c = configRows(on)

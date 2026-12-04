@@ -19,12 +19,14 @@ import { clip, oneLine } from './text'
 import { MOTION } from './tokens'
 import { OFFER_FROM, OFFER_NOTE, listFailed, notSavedOf, offersOf, questionsOf, resultOf, writesOf, type Answer } from './setup'
 import { faultsOf } from './faults'
+import { contractReader } from './contract'
 
 // Wiring only: the atoms, the observers that feed the trackers, the render hooks, the Client presses, and `view`.
 
 const PANE_ID = 'clawpit-agents'
 // Started again at each load (register), so a reload counts and logs afresh.
 let caught = faultsOf('clawpit')
+let savvyContract = contractReader()
 const fault = (site: string, err: unknown) => caught.fault(site, err)
 const unlessAbsent = (site: string, err: unknown) => caught.unlessAbsent(site, err)
 const UI0: Ui = { size: 'full', open: null, shut: ['ended'], paneOpen: false }
@@ -338,6 +340,7 @@ const failedLine = (kind: string): RenderElement => ({
 
 export const register: Register = (on, options) => {
   caught = faultsOf('clawpit')
+  savvyContract = contractReader()
   benchOn = options.bench === true
   animations = options.animations !== false
   on('session.start', async ($, e, next) => {
@@ -625,10 +628,21 @@ const zoneOf = (now: number) => {
   try { const m = -new Date(now).getTimezoneOffset(); return Number.isFinite(m) ? m : 0 } catch { return 0 }
 }
 
-// savvy-progress writes its stage words at boot, an empty list included, so one never written means no savvy ran; an older
-// one that writes none still lists its settings. An unreadable atom or list says nothing is missing.
-const savvyMissing = async ($: EngineInterface) => {
-  try { return !savvyRows && (await $.state.get({ plugin: 'savvy-progress', key: 'stages' } as const)).version === 0 } catch (err) { fault('savvy missing', err); return false }
+// savvy-progress writes its atom contract at boot since 1.6.0: written means savvy ran. The number is read (a newer one is
+// logged once) but changes nothing yet: every atom read here is in contract 1. An unreadable atom says not written.
+const contractWritten = async ($: EngineInterface) => {
+  try {
+    const got = await $.state.get({ plugin: 'savvy-progress', key: 'contract' } as const)
+    if (got.version === 0) return false
+    savvyContract(got.value); return true
+  } catch (err) { fault('savvy contract', err); return false }
+}
+
+// With no contract written (savvy up to 1.5.0, or none), the fallback: savvy writes its stage words at boot, an empty list
+// included, so one never written means no savvy ran; an older one that writes none still lists its settings. An unreadable
+// atom or list says nothing is missing.
+const savvyMissing = async ($: EngineInterface, contract: boolean) => {
+  try { return !savvyRows && !contract && (await $.state.get({ plugin: 'savvy-progress', key: 'stages' } as const)).version === 0 } catch (err) { fault('savvy missing', err); return false }
 }
 
 // Both surfaces from one read of the atoms and module memory, and one crew.
@@ -654,6 +668,6 @@ export const view = async ($: EngineInterface, bodyColumns: number): Promise<{ p
   return {
     panel: { stats: s, crew, ui: u, loops, busy, armed, bodyColumns, now, settles: animations ? moving(settles, now) : {}, still: !animations,
       planGrow: animations && planSince !== null && now - planSince < MOTION.fillMs, ...(caught.summary() ? { faults: caught.summary()! } : {}) },
-    pane: { crew, ui: u, loops, columns: bodyColumns, now, session: s.session, still: !animations, offer: offers[0] ?? null, showCost, background: shownBg, hour12, offsetMin: zoneOf(now), savvyMissing: await savvyMissing($) },
+    pane: { crew, ui: u, loops, columns: bodyColumns, now, session: s.session, still: !animations, offer: offers[0] ?? null, showCost, background: shownBg, hour12, offsetMin: zoneOf(now), savvyMissing: await savvyMissing($, await contractWritten($)) },
   }
 }
