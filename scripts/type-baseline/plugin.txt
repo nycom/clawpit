@@ -1,0 +1,289 @@
+plugin/hooks/crab.ts: error TS2345: Argument of type 'number | undefined' is not assignable to parameter of type 'number'. Type 'undefined' is not assignable to type 'number'.
+plugin/hooks/model.ts: error TS2322: Type 'Role | undefined' is not assignable to type 'Role'. Type 'undefined' is not assignable to type 'Role'.
+plugin/hooks/model.ts: error TS2345: Argument of type 'boolean | undefined' is not assignable to parameter of type 'boolean'. Type 'undefined' is not assignable to type 'boolean'.
+plugin/hooks/model.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/hooks/model.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/hooks/pane/draw.ts: error TS18048: 'note' is possibly 'undefined'.
+plugin/hooks/pane/draw.ts: error TS18048: 'note' is possibly 'undefined'.
+plugin/hooks/pane/draw.ts: error TS2322: Type 'string | undefined' is not assignable to type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/hooks/pane/draw.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/hooks/pane/draw.ts: error TS2488: Type 'Run | undefined' must have a '[Symbol.iterator]()' method that returns an iterator.
+plugin/hooks/pane/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/pane/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS18048: 'n' is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS18048: 'n' is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS18048: 'n' is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS18048: 'n' is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS18048: 'n' is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS18048: 'n' is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2322: Type 'CrewAgent | undefined' is not assignable to type 'CrewAgent'. Type 'undefined' is not assignable to type 'CrewAgent'.
+plugin/hooks/panel/draw.ts: error TS2322: Type 'CrewAgent | undefined' is not assignable to type 'CrewAgent'. Type 'undefined' is not assignable to type 'CrewAgent'.
+plugin/hooks/panel/draw.ts: error TS2322: Type 'Run | [string | undefined, string, Weight | undefined]' is not assignable to type 'Run'. Type '[string | undefined, string, Weight | undefined]' is not assignable to type '[string, string, (Weight | undefined)?]'. Type at position 0 in source is not compatible with type at position 0 in target. Type 'string | undefined' is not assignable to type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/hooks/panel/draw.ts: error TS2322: Type 'string | undefined' is not assignable to type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/hooks/panel/draw.ts: error TS2345: Argument of type 'Cell | null | undefined' is not assignable to parameter of type 'Cell | null'. Type 'undefined' is not assignable to type 'Cell | null'.
+plugin/hooks/panel/draw.ts: error TS2345: Argument of type 'CrewAgent | undefined' is not assignable to parameter of type 'CrewAgent'. Type 'undefined' is not assignable to type 'CrewAgent'.
+plugin/hooks/panel/draw.ts: error TS2345: Argument of type 'CrewAgent | undefined' is not assignable to parameter of type 'CrewAgent'. Type 'undefined' is not assignable to type 'CrewAgent'.
+plugin/hooks/panel/draw.ts: error TS2345: Argument of type 'CrewAgent | undefined' is not assignable to parameter of type 'CrewAgent'. Type 'undefined' is not assignable to type 'CrewAgent'.
+plugin/hooks/panel/draw.ts: error TS2345: Argument of type 'CrewAgent | undefined' is not assignable to parameter of type 'CrewAgent'. Type 'undefined' is not assignable to type 'CrewAgent'.
+plugin/hooks/panel/draw.ts: error TS2345: Argument of type 'CrewAgent | undefined' is not assignable to parameter of type 'CrewAgent'. Type 'undefined' is not assignable to type 'CrewAgent'.
+plugin/hooks/panel/draw.ts: error TS2345: Argument of type 'Run[] | undefined' is not assignable to parameter of type 'Run[]'. Type 'undefined' is not assignable to type 'Run[]'.
+plugin/hooks/panel/draw.ts: error TS2345: Argument of type 'Run[] | undefined' is not assignable to parameter of type 'Run[]'. Type 'undefined' is not assignable to type 'Run[]'.
+plugin/hooks/panel/draw.ts: error TS2345: Argument of type 'Run[] | undefined' is not assignable to parameter of type 'Run[]'. Type 'undefined' is not assignable to type 'Run[]'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/register.tsx: error TS2322: Type '(string | undefined)[]' is not assignable to type 'readonly string[]'. Type 'string | undefined' is not assignable to type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/hooks/register.tsx: error TS2339: Property 'Client' does not exist on type '{ Box: ElementConstructor<BoxProps>; Text: ElementConstructor<TextProps>; Button: ElementConstructor<ButtonProps>; ... 8 more ...; Image: ElementConstructor<...>; } | { ...; } | { ...; } | { ...; }'.
+plugin/hooks/register.tsx: error TS2345: Argument of type '($: EngineInterface, e: { readonly surface: "terminal"; readonly component: "AbovePrompt"; readonly requestId: string; readonly plugin?: string | undefined; readonly viewport?: { ...; } | undefined; readonly props: { ...; }; } | { ...; } | { ...; } | { ...; }, next: Next<...>) => Promise<...>' is not assignable to parameter of type '($: EngineInterface, e: { readonly surface: "terminal"; readonly component: "AbovePrompt"; readonly requestId: string; readonly plugin?: string | undefined; readonly viewport?: { ...; } | undefined; readonly props: { ...; }; } | { ...; } | { ...; } | { ...; }, next: Next<...>) => RenderElement | Promise<...>'. Type 'Promise<string | StyledElement<"Box", BoxHoverProps> | StyledElement<"Text", TextHoverProps> | { type: "Button"; props: { ...; }; press: { ...; }; hover?: TextHoverProps | undefined; children?: RenderNode[] | undefined; } | ... 12 more ... | { ...; }>' is not assignable to type 'RenderElement | Promise<RenderEle… [+686 chars]
+plugin/hooks/register.tsx: error TS2345: Argument of type '($: EngineInterface, e: { readonly surface: "terminal"; readonly component: "Pane"; readonly requestId: "clawpit-agents"; readonly plugin?: string | undefined; readonly viewport?: { ...; } | undefined; readonly props: { ...; }; } | { ...; } | { ...; } | { ...; }, next: Next<...>) => Promise<...>' is not assignable to parameter of type '($: EngineInterface, e: { readonly surface: "terminal"; readonly component: "Pane"; readonly requestId: "clawpit-agents"; readonly plugin?: string | undefined; readonly viewport?: { ...; } | undefined; readonly props: { ...; }; } | { ...; } | { ...; } | { ...; }, next: Next<...>) => RenderElement | Promise<...>'. Type 'Promise<string | StyledElement<"Box", BoxHoverProps> | StyledElement<"Text", TextHoverProps> | { type: "Button"; props: { ...; }; press: { ...; }; hover?: TextHoverProps | undefined; children?: RenderNode[] | undefined; } | ... 12 more ... | { ...; }>' is not assignable to type 'RenderElement | Promise<Ren… [+692 chars]
+plugin/hooks/register.tsx: error TS2345: Argument of type '((props: never) => RenderNode) | undefined' is not assignable to parameter of type 'string | ((props: never) => RenderNode | null | undefined)'. Type 'undefined' is not assignable to type 'string | ((props: never) => RenderNode | null | undefined)'.
+plugin/hooks/register.tsx: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/hooks/register.tsx: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/hooks/register.tsx: error TS2769: No overload matches this call. Overload 1 of 2, '($: StateDollar, target: Atom<Ui>, change: (value: Ui) => Ui): Promise<Ui>', gave the following error. Type 'string' is not assignable to type '"crew" | "costs" | undefined'. Overload 2 of 2, '($: StateDollar, target: StateRef<"clawpit" | "savvy-progress" | "ponytail", never>, change: (value: unknown) => unknown): Promise<unknown>', gave the following error. Argument of type 'Atom<Ui>' is not assignable to parameter of type 'StateRef<"clawpit" | "savvy-progress" | "ponytail", never>'. Type 'Atom<Ui>' is missing the following properties from type 'StateName<"clawpit" | "savvy-progress" | "ponytail", never>': plugin, key
+plugin/hooks/register.tsx: error TS2769: No overload matches this call. Overload 1 of 2, '($: StateDollar, target: Atom<Ui>, change: (value: Ui) => Ui): Promise<Ui>', gave the following error. Type 'string' is not assignable to type '"crew" | "costs" | undefined'. Overload 2 of 2, '($: StateDollar, target: StateRef<"clawpit" | "savvy-progress" | "ponytail", never>, change: (value: unknown) => unknown): Promise<unknown>', gave the following error. Argument of type 'Atom<Ui>' is not assignable to parameter of type 'StateRef<"clawpit" | "savvy-progress" | "ponytail", never>'. Type 'Atom<Ui>' is missing the following properties from type 'StateName<"clawpit" | "savvy-progress" | "ponytail", never>': plugin, key
+plugin/hooks/register.tsx: error TS2769: No overload matches this call. Overload 1 of 2, '($: StateDollar, target: Atom<Ui>, change: (value: Ui) => Ui): Promise<Ui>', gave the following error. Type 'string' is not assignable to type '"crew" | "costs" | undefined'. Overload 2 of 2, '($: StateDollar, target: StateRef<"clawpit" | "savvy-progress" | "ponytail", never>, change: (value: unknown) => unknown): Promise<unknown>', gave the following error. Argument of type 'Atom<Ui>' is not assignable to parameter of type 'StateRef<"clawpit" | "savvy-progress" | "ponytail", never>'. Type 'Atom<Ui>' is missing the following properties from type 'StateName<"clawpit" | "savvy-progress" | "ponytail", never>': plugin, key
+plugin/hooks/setup.ts: error TS2322: Type '{ key: string; label: string; question: string; yes: string | undefined; no: string | undefined; more: number; }[]' is not assignable to type 'Offer[]'. Type '{ key: string; label: string; question: string; yes: string | undefined; no: string | undefined; more: number; }' is not assignable to type 'Offer'. Types of property 'yes' are incompatible. Type 'string | undefined' is not assignable to type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/hooks/text.ts: error TS2322: Type 'string | undefined' is not assignable to type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/hooks/text.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/hooks/text.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/hooks/text.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/hooks/text.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/hooks/text.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/hooks/text.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/hooks/text.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/tokens.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/tokens.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/tokens.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/tokens.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/tokens.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/track/context.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/track/context.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/track/context.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/track/context.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/track/context.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/track/eta.ts: error TS18048: 'med' is possibly 'undefined'.
+plugin/hooks/track/eta.ts: error TS18048: 'med' is possibly 'undefined'.
+plugin/hooks/track/eta.ts: error TS2488: Type 'number[] | undefined' must have a '[Symbol.iterator]()' method that returns an iterator.
+plugin/hooks/track/eta.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/track/eta.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/track/eta.ts: error TS2532: Object is possibly 'undefined'.
+plugin/hooks/track/pace.ts: error TS18048: 'len' is possibly 'undefined'.
+plugin/hooks/track/pace.ts: error TS18048: 'len' is possibly 'undefined'.
+plugin/tests/activity.test.ts: error TS18048: 'f.files.a1' is possibly 'undefined'.
+plugin/tests/activity.test.ts: error TS18048: 'f.files.a1' is possibly 'undefined'.
+plugin/tests/activity.test.ts: error TS18048: 'f.files.a1' is possibly 'undefined'.
+plugin/tests/activity.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/activity.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/activity.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/activity.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/activity.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/activity.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/activity.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/anim-off.test.tsx: error TS2322: Type '"savvy-flow"' is not assignable to type 'RegExp | "Edit" | "Write" | "NotebookEdit" | "Grep" | "Glob" | "Read" | "Bash" | "WebFetch" | "WebSearch" | "Agent" | "AskUserQuestion" | "CronDelete" | "ScheduleWakeup" | ... 86 more ... | undefined'.
+plugin/tests/anim-off.test.tsx: error TS2322: Type '"savvy-set"' is not assignable to type 'RegExp | "Edit" | "Write" | "NotebookEdit" | "Grep" | "Glob" | "Read" | "Bash" | "WebFetch" | "WebSearch" | "Agent" | "AskUserQuestion" | "CronDelete" | "ScheduleWakeup" | ... 86 more ... | undefined'.
+plugin/tests/background-hook.test.tsx: error TS2304: Cannot find name 'setTimeout'.
+plugin/tests/background-hook.test.tsx: error TS2304: Cannot find name 'setTimeout'.
+plugin/tests/background-hook.test.tsx: error TS2322: Type '"config-pick"' is not assignable to type 'RegExp | "Edit" | "Write" | "NotebookEdit" | "Grep" | "Glob" | "Read" | "Bash" | "WebFetch" | "WebSearch" | "Agent" | "AskUserQuestion" | "CronDelete" | "ScheduleWakeup" | ... 86 more ... | undefined'.
+plugin/tests/background-hook.test.tsx: error TS2322: Type '"savvy-bg"' is not assignable to type 'RegExp | "Edit" | "Write" | "NotebookEdit" | "Grep" | "Glob" | "Read" | "Bash" | "WebFetch" | "WebSearch" | "Agent" | "AskUserQuestion" | "CronDelete" | "ScheduleWakeup" | ... 86 more ... | undefined'.
+plugin/tests/background-hook.test.tsx: error TS2322: Type '"savvy-bg"' is not assignable to type 'RegExp | "Edit" | "Write" | "NotebookEdit" | "Grep" | "Glob" | "Read" | "Bash" | "WebFetch" | "WebSearch" | "Agent" | "AskUserQuestion" | "CronDelete" | "ScheduleWakeup" | ... 86 more ... | undefined'.
+plugin/tests/background-hook.test.tsx: error TS2339: Property 'state' does not exist on type 'Engine'.
+plugin/tests/background.test.ts: error TS18048: 'r' is possibly 'undefined'.
+plugin/tests/background.test.ts: error TS18048: 'r' is possibly 'undefined'.
+plugin/tests/background.test.ts: error TS18048: 'row' is possibly 'undefined'.
+plugin/tests/background.test.ts: error TS18048: 'row' is possibly 'undefined'.
+plugin/tests/background.test.ts: error TS18048: 'slot' is possibly 'undefined'.
+plugin/tests/background.test.ts: error TS18048: 'slot' is possibly 'undefined'.
+plugin/tests/background.test.ts: error TS18048: 'stop' is possibly 'undefined'.
+plugin/tests/background.test.ts: error TS18048: 'stop' is possibly 'undefined'.
+plugin/tests/background.test.ts: error TS2345: Argument of type 'El | undefined' is not assignable to parameter of type 'El'. Type 'undefined' is not assignable to type 'El'.
+plugin/tests/background.test.ts: error TS2345: Argument of type 'El | undefined' is not assignable to parameter of type 'El'. Type 'undefined' is not assignable to type 'El'.
+plugin/tests/background.test.ts: error TS2345: Argument of type 'El | undefined' is not assignable to parameter of type 'El'. Type 'undefined' is not assignable to type 'El'.
+plugin/tests/background.test.ts: error TS2345: Argument of type 'El | undefined' is not assignable to parameter of type 'El'. Type 'undefined' is not assignable to type 'El'.
+plugin/tests/background.test.ts: error TS2345: Argument of type 'El | undefined' is not assignable to parameter of type 'El'. Type 'undefined' is not assignable to type 'El'.
+plugin/tests/background.test.ts: error TS2345: Argument of type 'El | undefined' is not assignable to parameter of type 'El'. Type 'undefined' is not assignable to type 'El'.
+plugin/tests/background.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/background.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/background.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/background.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/background.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/background.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/background.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/bench.test.tsx: error TS2345: Argument of type '{ command: string; args: string; }' is not assignable to parameter of type 'CommandRunInput'. Type '{ command: string; args: string; }' is missing the following properties from type 'CommandRunInput': origin, presentation
+plugin/tests/bench.test.tsx: error TS2532: Object is possibly 'undefined'.
+plugin/tests/bench.test.tsx: error TS2532: Object is possibly 'undefined'.
+plugin/tests/eta.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/eta.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/eta.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/fixtures/states.ts: error TS2322: Type 'LimitStat | undefined' is not assignable to type 'LimitStat'. Type 'undefined' is not assignable to type 'LimitStat'.
+plugin/tests/fixtures/states.ts: error TS2488: Type 'LogLine[] | undefined' must have a '[Symbol.iterator]()' method that returns an iterator.
+plugin/tests/icons.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/icons.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/icons.test.ts: error TS2741: Property 'at' is missing in type '{ from: number; to: number; }' but required in type 'Settle'.
+plugin/tests/icons.test.ts: error TS2741: Property 'at' is missing in type '{ from: number; to: number; }' but required in type 'Settle'.
+plugin/tests/layout.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/loops.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/loops.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/loops.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/model.test.ts: error TS18048: 'a' is possibly 'undefined'.
+plugin/tests/model.test.ts: error TS18048: 'b' is possibly 'undefined'.
+plugin/tests/model.test.ts: error TS18048: 'g' is possibly 'undefined'.
+plugin/tests/model.test.ts: error TS18048: 'g' is possibly 'undefined'.
+plugin/tests/model.test.ts: error TS18048: 'h' is possibly 'undefined'.
+plugin/tests/model.test.ts: error TS18048: 'h' is possibly 'undefined'.
+plugin/tests/model.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/model.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/model.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/model.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/model.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/model.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/model.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/model.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/one-pane.test.tsx: error TS2345: Argument of type '{ command: string; args: string; }' is not assignable to parameter of type 'CommandRunInput'. Type '{ command: string; args: string; }' is missing the following properties from type 'CommandRunInput': origin, presentation
+plugin/tests/pace.test.ts: error TS18048: 'l' is possibly 'undefined'.
+plugin/tests/pace.test.ts: error TS18048: 'l' is possibly 'undefined'.
+plugin/tests/pace.test.ts: error TS18048: 'l' is possibly 'undefined'.
+plugin/tests/pace.test.ts: error TS18048: 'l' is possibly 'undefined'.
+plugin/tests/pace.test.ts: error TS18048: 'l' is possibly 'undefined'.
+plugin/tests/pace.test.ts: error TS18048: 'l' is possibly 'undefined'.
+plugin/tests/pace.test.ts: error TS18048: 'l' is possibly 'undefined'.
+plugin/tests/pace.test.ts: error TS18048: 'warm' is possibly 'undefined'.
+plugin/tests/pace.test.ts: error TS2345: Argument of type 'LimitStat | undefined' is not assignable to parameter of type 'LimitStat'. Type 'undefined' is not assignable to type 'LimitStat'.
+plugin/tests/pace.test.ts: error TS2345: Argument of type 'LimitStat | undefined' is not assignable to parameter of type 'LimitStat'. Type 'undefined' is not assignable to type 'LimitStat'.
+plugin/tests/pace.test.ts: error TS2345: Argument of type 'LimitStat | undefined' is not assignable to parameter of type 'LimitStat'. Type 'undefined' is not assignable to type 'LimitStat'.
+plugin/tests/pace.test.ts: error TS2345: Argument of type 'LimitStat | undefined' is not assignable to parameter of type 'LimitStat'. Type 'undefined' is not assignable to type 'LimitStat'.
+plugin/tests/pace.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/pace.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/pane-draw.test.ts: error TS18048: 't' is possibly 'undefined'.
+plugin/tests/pane-draw.test.ts: error TS18048: 'x' is possibly 'undefined'.
+plugin/tests/pane-draw.test.ts: error TS18048: 'x' is possibly 'undefined'.
+plugin/tests/pane-draw.test.ts: error TS18048: 'x' is possibly 'undefined'.
+plugin/tests/pane-draw.test.ts: error TS2322: Type '{ id: string; prop: "fail"; title?: string | undefined; role?: Role | undefined; model?: string | undefined; effort?: string; state?: CrewState | undefined; struggling?: boolean | undefined; ... 16 more ...; log?: LogLine[] | undefined; }' is not assignable to type 'CrewAgent'. Types of property 'title' are incompatible. Type 'string | undefined' is not assignable to type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/pane-draw.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/pane-draw.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/pane-draw.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/pane-draw.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/pane-draw.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/pane-draw.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/pane-draw.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/pane-draw.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/pane-draw.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/pane-draw.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/pane-draw.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/pane-draw.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/pane-draw.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/pane-draw.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/pane-draw.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/pane-draw.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/pane-draw.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/pane-draw.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/pane-draw.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/pane-draw.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/pane-draw.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/pane-draw.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/pane-draw.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/pane-hook.test.tsx: error TS2322: Type '"close-pane"' is not assignable to type 'RegExp | "Edit" | "Write" | "NotebookEdit" | "Grep" | "Glob" | "Read" | "Bash" | "WebFetch" | "WebSearch" | "Agent" | "AskUserQuestion" | "CronDelete" | "ScheduleWakeup" | ... 86 more ... | undefined'.
+plugin/tests/pane-hook.test.tsx: error TS2322: Type '"config-pick"' is not assignable to type 'RegExp | "Edit" | "Write" | "NotebookEdit" | "Grep" | "Glob" | "Read" | "Bash" | "WebFetch" | "WebSearch" | "Agent" | "AskUserQuestion" | "CronDelete" | "ScheduleWakeup" | ... 86 more ... | undefined'.
+plugin/tests/pane-hook.test.tsx: error TS2322: Type '"savvy-boot"' is not assignable to type 'RegExp | "Edit" | "Write" | "NotebookEdit" | "Grep" | "Glob" | "Read" | "Bash" | "WebFetch" | "WebSearch" | "Agent" | "AskUserQuestion" | "CronDelete" | "ScheduleWakeup" | ... 86 more ... | undefined'.
+plugin/tests/pane-hook.test.tsx: error TS2322: Type '"savvy-boot"' is not assignable to type 'RegExp | "Edit" | "Write" | "NotebookEdit" | "Grep" | "Glob" | "Read" | "Bash" | "WebFetch" | "WebSearch" | "Agent" | "AskUserQuestion" | "CronDelete" | "ScheduleWakeup" | ... 86 more ... | undefined'.
+plugin/tests/pane-hook.test.tsx: error TS2322: Type '"savvy-flow"' is not assignable to type 'RegExp | "Edit" | "Write" | "NotebookEdit" | "Grep" | "Glob" | "Read" | "Bash" | "WebFetch" | "WebSearch" | "Agent" | "AskUserQuestion" | "CronDelete" | "ScheduleWakeup" | ... 86 more ... | undefined'.
+plugin/tests/pane-hook.test.tsx: error TS2322: Type '"savvy-set"' is not assignable to type 'RegExp | "Edit" | "Write" | "NotebookEdit" | "Grep" | "Glob" | "Read" | "Bash" | "WebFetch" | "WebSearch" | "Agent" | "AskUserQuestion" | "CronDelete" | "ScheduleWakeup" | ... 86 more ... | undefined'.
+plugin/tests/pane-hook.test.tsx: error TS2322: Type '"savvy-set"' is not assignable to type 'RegExp | "Edit" | "Write" | "NotebookEdit" | "Grep" | "Glob" | "Read" | "Bash" | "WebFetch" | "WebSearch" | "Agent" | "AskUserQuestion" | "CronDelete" | "ScheduleWakeup" | ... 86 more ... | undefined'.
+plugin/tests/pane-hook.test.tsx: error TS2344: Type 'TestBody | TestOptions' does not satisfy the constraint '(...args: any) => any'. Type 'TestOptions' is not assignable to type '(...args: any) => any'. Type 'TestOptions' provides no match for the signature '(...args: any): any'.
+plugin/tests/pane-hook.test.tsx: error TS2345: Argument of type '{ command: string; args: string; }' is not assignable to parameter of type 'CommandRunInput'. Type '{ command: string; args: string; }' is missing the following properties from type 'CommandRunInput': origin, presentation
+plugin/tests/pane-hook.test.tsx: error TS2345: Argument of type '{ command: string; args: string; }' is not assignable to parameter of type 'CommandRunInput'. Type '{ command: string; args: string; }' is missing the following properties from type 'CommandRunInput': origin, presentation
+plugin/tests/pane-hook.test.tsx: error TS2532: Object is possibly 'undefined'.
+plugin/tests/pane-hook.test.tsx: error TS2532: Object is possibly 'undefined'.
+plugin/tests/panel-draw.test.ts: error TS18048: 'a' is possibly 'undefined'.
+plugin/tests/panel-draw.test.ts: error TS18048: 'a' is possibly 'undefined'.
+plugin/tests/panel-draw.test.ts: error TS18048: 'a' is possibly 'undefined'.
+plugin/tests/panel-draw.test.ts: error TS18048: 'c' is possibly 'undefined'.
+plugin/tests/panel-draw.test.ts: error TS18048: 'solo' is possibly 'undefined'.
+plugin/tests/panel-draw.test.ts: error TS18048: 'solo' is possibly 'undefined'.
+plugin/tests/panel-draw.test.ts: error TS2322: Type '{ context: { from: number; to: number; }; '5h': { from: number; to: number; }; '7d': { from: number; to: number; }; }' is not assignable to type 'Record<string, Settle>'. Property 'context' is incompatible with index signature. Property 'at' is missing in type '{ from: number; to: number; }' but required in type 'Settle'.
+plugin/tests/panel-draw.test.ts: error TS2322: Type '{ context: { from: number; to: number; }; '5h': { from: number; to: number; }; '7d': { from: number; to: number; }; }' is not assignable to type 'Record<string, Settle>'. Property 'context' is incompatible with index signature. Property 'at' is missing in type '{ from: number; to: number; }' but required in type 'Settle'.
+plugin/tests/panel-draw.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/panel-draw.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/panel-draw.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/panel-draw.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/panel-draw.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/panel-draw.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/panel-draw.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/panel-draw.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/panel-draw.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/panel-draw.test.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/panel-draw.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/panel-draw.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/panel-draw.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/panel-draw.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/panel-draw.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/panel-draw.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/panel-draw.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/panel-draw.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/panel-draw.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/panel-hook.test.tsx: error TS2322: Type '"ponytail-set"' is not assignable to type 'RegExp | "Edit" | "Write" | "NotebookEdit" | "Grep" | "Glob" | "Read" | "Bash" | "WebFetch" | "WebSearch" | "Agent" | "AskUserQuestion" | "CronDelete" | "ScheduleWakeup" | ... 86 more ... | undefined'.
+plugin/tests/panel-hook.test.tsx: error TS2322: Type '"savvy-flow"' is not assignable to type 'RegExp | "Edit" | "Write" | "NotebookEdit" | "Grep" | "Glob" | "Read" | "Bash" | "WebFetch" | "WebSearch" | "Agent" | "AskUserQuestion" | "CronDelete" | "ScheduleWakeup" | ... 86 more ... | undefined'.
+plugin/tests/panel-hook.test.tsx: error TS2322: Type '"savvy-set"' is not assignable to type 'RegExp | "Edit" | "Write" | "NotebookEdit" | "Grep" | "Glob" | "Read" | "Bash" | "WebFetch" | "WebSearch" | "Agent" | "AskUserQuestion" | "CronDelete" | "ScheduleWakeup" | ... 86 more ... | undefined'.
+plugin/tests/panel-hook.test.tsx: error TS2345: Argument of type '{ command: string; args: string; }' is not assignable to parameter of type 'CommandRunInput'. Type '{ command: string; args: string; }' is missing the following properties from type 'CommandRunInput': origin, presentation
+plugin/tests/setup.test.ts: error TS18048: 'o' is possibly 'undefined'.
+plugin/tests/setup.test.ts: error TS18048: 'o' is possibly 'undefined'.
+plugin/tests/setup.test.ts: error TS18048: 'q' is possibly 'undefined'.
+plugin/tests/setup.test.ts: error TS18048: 'q' is possibly 'undefined'.
+plugin/tests/setup.test.ts: error TS18048: 'q' is possibly 'undefined'.
+plugin/tests/setup.test.ts: error TS18048: 'q' is possibly 'undefined'.
+plugin/tests/setup.test.ts: error TS18048: 'q' is possibly 'undefined'.
+plugin/tests/setup.test.ts: error TS18048: 'q' is possibly 'undefined'.
+plugin/tests/setup.test.ts: error TS18048: 'q' is possibly 'undefined'.
+plugin/tests/setup.test.ts: error TS2322: Type 'string | undefined' is not assignable to type 'string'. Type 'undefined' is not assignable to type 'string'.
+plugin/tests/setup.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/setup.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/sizes.test.tsx: error TS2322: Type '"savvy-set"' is not assignable to type 'RegExp | "Edit" | "Write" | "NotebookEdit" | "Grep" | "Glob" | "Read" | "Bash" | "WebFetch" | "WebSearch" | "Agent" | "AskUserQuestion" | "CronDelete" | "ScheduleWakeup" | ... 86 more ... | undefined'.
+plugin/tests/steplog.test.ts: error TS18048: 'h.r1' is possibly 'undefined'.
+plugin/tests/steplog.test.ts: error TS18048: 'logs.r1' is possibly 'undefined'.
+plugin/tests/steplog.test.ts: error TS18048: 'logs.r1' is possibly 'undefined'.
+plugin/tests/steplog.test.ts: error TS18048: 'logs.r1' is possibly 'undefined'.
+plugin/tests/steplog.test.ts: error TS18048: 'logs.r1' is possibly 'undefined'.
+plugin/tests/steplog.test.ts: error TS18048: 'logs.r1' is possibly 'undefined'.
+plugin/tests/steplog.test.ts: error TS18048: 'logs.r1' is possibly 'undefined'.
+plugin/tests/steplog.test.ts: error TS18048: 'logs.r1' is possibly 'undefined'.
+plugin/tests/steplog.test.ts: error TS18048: 'logs.r1' is possibly 'undefined'.
+plugin/tests/steplog.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/steplog.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/steplog.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/steplog.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/steplog.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/steplog.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/steplog.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/tests.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/tests.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/tests.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/text.test.ts: error TS2532: Object is possibly 'undefined'.
+plugin/tests/wiring.test.ts: error TS18048: 'q' is possibly 'undefined'.
+plugin/tests/wiring.test.ts: error TS18048: 'q' is possibly 'undefined'.
+plugin/tests/wiring.test.ts: error TS18048: 'q' is possibly 'undefined'.
+plugin/tests/wiring.test.ts: error TS18048: 'q' is possibly 'undefined'.
+plugin/tests/wiring.test.ts: error TS2322: Type '"savvy-need"' is not assignable to type 'RegExp | "Edit" | "Write" | "NotebookEdit" | "Grep" | "Glob" | "Read" | "Bash" | "WebFetch" | "WebSearch" | "Agent" | "AskUserQuestion" | "CronDelete" | "ScheduleWakeup" | ... 86 more ... | undefined'.
+plugin/tests/wiring.test.ts: error TS2345: Argument of type '{ command: string; args: string; }' is not assignable to parameter of type 'CommandRunInput'. Type '{ command: string; args: string; }' is missing the following properties from type 'CommandRunInput': origin, presentation

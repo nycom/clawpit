@@ -1,0 +1,76 @@
+gauges/hooks/crab.ts: error TS2345: Argument of type 'number | undefined' is not assignable to parameter of type 'number'. Type 'undefined' is not assignable to type 'number'.
+gauges/hooks/model.ts: error TS2322: Type 'Role | undefined' is not assignable to type 'Role'. Type 'undefined' is not assignable to type 'Role'.
+gauges/hooks/model.ts: error TS2345: Argument of type 'boolean | undefined' is not assignable to parameter of type 'boolean'. Type 'undefined' is not assignable to type 'boolean'.
+gauges/hooks/model.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+gauges/hooks/model.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+gauges/hooks/panel/draw.ts: error TS18048: 'n' is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS18048: 'n' is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS18048: 'n' is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS18048: 'n' is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS18048: 'n' is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS18048: 'n' is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2322: Type 'CrewAgent | undefined' is not assignable to type 'CrewAgent'. Type 'undefined' is not assignable to type 'CrewAgent'.
+gauges/hooks/panel/draw.ts: error TS2322: Type 'CrewAgent | undefined' is not assignable to type 'CrewAgent'. Type 'undefined' is not assignable to type 'CrewAgent'.
+gauges/hooks/panel/draw.ts: error TS2322: Type 'Run | [string | undefined, string, Weight | undefined]' is not assignable to type 'Run'. Type '[string | undefined, string, Weight | undefined]' is not assignable to type '[string, string, (Weight | undefined)?]'. Type at position 0 in source is not compatible with type at position 0 in target. Type 'string | undefined' is not assignable to type 'string'. Type 'undefined' is not assignable to type 'string'.
+gauges/hooks/panel/draw.ts: error TS2322: Type 'string | undefined' is not assignable to type 'string'. Type 'undefined' is not assignable to type 'string'.
+gauges/hooks/panel/draw.ts: error TS2345: Argument of type 'Cell | null | undefined' is not assignable to parameter of type 'Cell | null'. Type 'undefined' is not assignable to type 'Cell | null'.
+gauges/hooks/panel/draw.ts: error TS2345: Argument of type 'CrewAgent | undefined' is not assignable to parameter of type 'CrewAgent'. Type 'undefined' is not assignable to type 'CrewAgent'.
+gauges/hooks/panel/draw.ts: error TS2345: Argument of type 'CrewAgent | undefined' is not assignable to parameter of type 'CrewAgent'. Type 'undefined' is not assignable to type 'CrewAgent'.
+gauges/hooks/panel/draw.ts: error TS2345: Argument of type 'CrewAgent | undefined' is not assignable to parameter of type 'CrewAgent'. Type 'undefined' is not assignable to type 'CrewAgent'.
+gauges/hooks/panel/draw.ts: error TS2345: Argument of type 'CrewAgent | undefined' is not assignable to parameter of type 'CrewAgent'. Type 'undefined' is not assignable to type 'CrewAgent'.
+gauges/hooks/panel/draw.ts: error TS2345: Argument of type 'CrewAgent | undefined' is not assignable to parameter of type 'CrewAgent'. Type 'undefined' is not assignable to type 'CrewAgent'.
+gauges/hooks/panel/draw.ts: error TS2345: Argument of type 'Run[] | undefined' is not assignable to parameter of type 'Run[]'. Type 'undefined' is not assignable to type 'Run[]'.
+gauges/hooks/panel/draw.ts: error TS2345: Argument of type 'Run[] | undefined' is not assignable to parameter of type 'Run[]'. Type 'undefined' is not assignable to type 'Run[]'.
+gauges/hooks/panel/draw.ts: error TS2345: Argument of type 'Run[] | undefined' is not assignable to parameter of type 'Run[]'. Type 'undefined' is not assignable to type 'Run[]'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/panel/draw.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/register.tsx: error TS2339: Property 'Client' does not exist on type '{ Box: ElementConstructor<BoxProps>; Text: ElementConstructor<TextProps>; Button: ElementConstructor<ButtonProps>; ... 8 more ...; Image: ElementConstructor<...>; } | { ...; } | { ...; } | { ...; }'.
+gauges/hooks/register.tsx: error TS2345: Argument of type '($: EngineInterface, e: { readonly surface: "terminal"; readonly component: "AbovePrompt"; readonly requestId: string; readonly plugin?: string | undefined; readonly viewport?: { ...; } | undefined; readonly props: { ...; }; } | { ...; } | { ...; } | { ...; }, next: Next<...>) => Promise<...>' is not assignable to parameter of type '($: EngineInterface, e: { readonly surface: "terminal"; readonly component: "AbovePrompt"; readonly requestId: string; readonly plugin?: string | undefined; readonly viewport?: { ...; } | undefined; readonly props: { ...; }; } | { ...; } | { ...; } | { ...; }, next: Next<...>) => RenderElement | Promise<...>'. Type 'Promise<string | StyledElement<"Box", BoxHoverProps> | StyledElement<"Text", TextHoverProps> | { type: "Button"; props: { ...; }; press: { ...; }; hover?: TextHoverProps | undefined; children?: RenderNode[] | undefined; } | ... 12 more ... | { ...; }>' is not assignable to type 'RenderElement | Promise<RenderEle… [+686 chars]
+gauges/hooks/register.tsx: error TS2345: Argument of type '((props: never) => RenderNode) | undefined' is not assignable to parameter of type 'string | ((props: never) => RenderNode | null | undefined)'. Type 'undefined' is not assignable to type 'string | ((props: never) => RenderNode | null | undefined)'.
+gauges/hooks/text.ts: error TS2322: Type 'string | undefined' is not assignable to type 'string'. Type 'undefined' is not assignable to type 'string'.
+gauges/hooks/text.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+gauges/hooks/text.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+gauges/hooks/text.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+gauges/hooks/text.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+gauges/hooks/text.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+gauges/hooks/text.ts: error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'. Type 'undefined' is not assignable to type 'string'.
+gauges/hooks/text.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/tokens.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/tokens.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/tokens.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/tokens.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/tokens.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/track/context.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/track/context.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/track/context.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/track/context.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/track/context.ts: error TS2532: Object is possibly 'undefined'.
+gauges/hooks/track/pace.ts: error TS18048: 'len' is possibly 'undefined'.
+gauges/hooks/track/pace.ts: error TS18048: 'len' is possibly 'undefined'.
+gauges/tests/gauges.test.tsx: error TS2322: Type 'unknown' is not assignable to type '{}'.
+gauges/tests/gauges.test.tsx: error TS2345: Argument of type '(h: $T, e: { props: { rows: { plugin: string; }[]; }; }) => unknown' is not assignable to parameter of type '($: EngineInterface, e: { readonly surface: never; readonly component: never; readonly requestId: never; readonly plugin?: string | undefined; readonly viewport?: undefined; readonly props: never; } | ... 78 more ... | { ...; }, next: Next<...>) => RenderElement | Promise<...>'. Types of parameters 'h' and '$' are incompatible. Type 'EngineInterface' is not assignable to type 'Engine'. Type 'EngineInterface' is missing the following properties from type '{ tool: EngineNoun<"tool">; command: EngineNoun<"command">; config: EngineNoun<"config">; prompt: EngineNoun<"prompt">; skill: EngineNoun<"skill">; ... 6 more ...; ui: EngineNoun<...> & ... 3 more ... & EngineMount; }': skill, attribution

@@ -20,6 +20,9 @@ jobs:
       - run: npm install -g @anthropic-ai/claude-code@2.1.330
       - run: claude plugin validate plugin
       - run: claude plugin validate gauges
+      # validate prints type errors as warnings and exits 0: these fail on any type error not in the committed list.
+      - run: bash scripts/type-baseline.sh check plugin
+      - run: bash scripts/type-baseline.sh check gauges
       - run: claude plugin test plugin
       - run: claude plugin test gauges
       # Screenshot comparisons (@shot) are a local gate: baselines depend on the machine's fonts.
