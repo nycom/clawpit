@@ -45,7 +45,7 @@ export type LimitStat = { kind: 'five_hour' | 'seven_day'; pct: number; pacePct:
 export type TurnStat = { startedAt: number; added: number; removed: number; costUsd: number | null }
 export type TestStat = { passed: number; failed: number; at: number; failedNames?: string[] }   // failedNames: up to 5, only when the run named any
 export type CodeStat = { reusePct: number | null; reused: number; created: number; callers: string[] }   // from ponytail's band atom
-export type SessionStat = { costUsd: number | null; lastTurnUsd: number | null; turns: number; tokens: number; agentMs: number; turnCosts?: number[] }   // turnCosts: the last 20 main turns, newest last
+export type SessionStat = { costUsd: number | null; lastTurnUsd: number | null; turns: number; tokens: number; agentMs: number; turnCosts?: (number | null)[] }   // turnCosts: the last 20 main turns, newest last; null: a turn with no cost reading
 export type Stats = { context: ContextStat | null; limits: LimitStat[]; turn: TurnStat | null; tests: TestStat | null; session: SessionStat; code: CodeStat | null }
 
 export type ColumnKey = 'context' | 'turn' | '5h' | '7d' | 'plan' | 'session' | 'tests' | 'tokens' | 'agent' | 'reuse' | 'callers' | 'agents'
