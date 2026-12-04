@@ -1,6 +1,6 @@
 type Log = (line: string) => void
 // The engine's types name no console, and a runtime without one logs nothing rather than throwing.
-const stderr: Log = line => (globalThis as { console?: { error?: Log } }).console?.error?.(line)
+export const stderr: Log = line => (globalThis as { console?: { error?: Log } }).console?.error?.(line)
 const textOf = (err: unknown, stack: boolean) => (err instanceof Error ? (stack && err.stack) || err.message : String(err))
 
 // The errors a hook catches so the session goes on: each one is counted, the first is kept for the panel toggle's alt,
