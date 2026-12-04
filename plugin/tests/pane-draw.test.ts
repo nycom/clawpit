@@ -623,6 +623,15 @@ test('pane: a 1M id reads its window in the drawer context only', () => {
   expect(alt(find(wide, 'row-imp'))).toContain('Sonnet 5.5, 1M window')
 })
 
+test('pane: a 1M id on a smaller window reads the window it has, not 1M', () => {
+  const v = setModel(paneViewOf('drawerOpen'), a => `${a.model.replace('[1m]', '')}[1m]`)
+  const at = (contextMax: number | undefined) => paneTree(withAgents(v, a => a.map(x => (x.id === 'imp' ? { ...x, contextMax } : x))))
+  expect(words(find(at(400_000), 'drawer-imp'))).toContain('context 38% of 400k'); expect(words(find(at(400_000), 'drawer-imp'))).not.toContain('1M')
+  expect(alt(find(at(400_000), 'row-imp'))).toContain('Sonnet 5.5, 400k window')
+  expect(words(find(at(1_000_000), 'drawer-imp'))).toContain('context 38% of 1M')
+  expect(words(find(at(undefined), 'drawer-imp'))).toContain('context 38% of 1M')
+})
+
 test('pane: a long model name does not move the reading edge', () => {
   const v = paneViewOf('hydra', { columns: 30 }), long = paneTree(setModel(v, a => (a.id === 'rev' ? 'gpt-5-codex-max-preview' : a.model))), t = paneTree(v)
   for (const k of ['row-e2e', 'row-imp', 'helper-k1']) expect(words(find(long, k))).toBe(words(find(t, k)))

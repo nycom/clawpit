@@ -22,6 +22,8 @@ export type CrewAgent = {
   eta: Eta; usuallyMin: number | null
   startedAt: number; endedAt?: number; waitingSince?: number
   contextPct: number; costUsd: number
+  /** the run's context window in tokens, from savvy's contextMax; 0 or absent when unknown */
+  contextMax?: number
   parentId?: string; helpers: CrewAgent[]; log: LogLine[]
 }
 export type PlanPhase = 'plan' | 'delegate' | 'review' | 'close'

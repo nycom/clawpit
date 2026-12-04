@@ -77,12 +77,14 @@ const reading = (a: CrewAgent, now: number): Run[] =>
 // The model, muted under the reading: its name where `room` holds it, else its one word, whole. Effort only when the run has one.
 const MODEL_PX = 10
 const effortOf = (a: CrewAgent) => clean(a.effort, 12)
+// A `[1m]` id's window, unless the run reports a smaller one (a 400k window reads "400k", not "1M").
+const windowOf = (a: CrewAgent) => { const w = modelLabel(a.model).window, max = a.contextMax ?? 0; return w && max > 0 && max < 1e6 ? `${Math.round(max / 1000)}k` : w }
 const modelW = (a: CrewAgent) => textWidth(modelLabel(a.model).short, MODEL_PX)
 const modelText = (a: CrewAgent, room: number) => { const m = modelLabel(a.model); return textWidth(m.name, MODEL_PX) <= room ? m.name : m.short }
 const modelLine = (x: number, y: number, s: string) => (s ? text(x, y, 'muted', MODEL_PX, s, { anchor: 'end' }) : '')
 const modelAlt = (a: CrewAgent) => {
-  const m = modelLabel(a.model), e = effortOf(a)
-  return m.name ? `, ${m.name}${m.window ? ', 1M window' : ''}${e ? `, ${e} effort` : ''}` : ''
+  const m = modelLabel(a.model), e = effortOf(a), w = windowOf(a)
+  return m.name ? `, ${m.name}${w ? `, ${w} window` : ''}${e ? `, ${e} effort` : ''}` : ''
 }
 // The activity's full words, and whether drawing `rs` in `maxW` cuts them.
 const activityLine = (a: CrewAgent, now: number, rs: Run[], maxW: number, size: number) => {
@@ -282,7 +284,7 @@ const drawer = (a: CrewAgent, W: number, now: number, still: boolean, cost: bool
     body += fresh ? `<g class="${i ? 'old' : 'nw'}">${entry}</g>` : entry
   })
   const foot: [string, string][] = [['steps', `${a.stepDone}/${a.stepTotal}`], ...(a.tries ? [['tries', String(a.tries)] as [string, string]] : []),
-    ['context', `${a.contextPct}%${modelLabel(a.model).window ? ` of ${modelLabel(a.model).window}` : ''}`], ...(cost ? [['cost', fmtCost(a.costUsd)] as [string, string]] : []),
+    ['context', `${a.contextPct}%${windowOf(a) ? ` of ${windowOf(a)}` : ''}`], ...(cost ? [['cost', fmtCost(a.costUsd)] as [string, string]] : []),
     ...(cost && hs.length ? [['with helpers', fmtCost(hs.reduce((s, h) => s + h.costUsd, a.costUsd))] as [string, string]] : []), ...(failed ? [['ran', elapsed(a, now)] as [string, string]] : []),
     ...(a.usuallyMin == null ? [] : [['usually', `${a.usuallyMin}m`] as [string, string]])]
   body += `<rect x="${n(x)}" y="${y}" width="${n(W - x - PAD)}" height="1" class="track"/>`
