@@ -20,7 +20,7 @@ import { MOTION } from './tokens'
 import { OFFER_FROM, OFFER_NOTE, listFailed, notSavedOf, offersOf, questionsOf, resultOf, writesOf, type Answer } from './setup'
 import { faultsOf } from './faults'
 import { contractReader } from './contract'
-import { readingsFor, readingsOf } from './readings'
+import { KEEP_MS, readingsFor, readingsOf } from './readings'
 
 // Wiring only: the atoms, the observers that feed the trackers, the render hooks, the Client presses, and `view`.
 
@@ -127,7 +127,8 @@ const clearReadings = async ($: EngineInterface) => { try { await update($, read
 const writeStats = async ($: EngineInterface) => {
   const v = statsOf(await $.clock.now(), null)
   await update($, stats, () => v)
-  await update($, readings, () => readingsFor(turn, tests, ctxHistory, logs, seen))
+  // A failed readings write costs only the next reload's figures, so it must not stop the tick that follows a stats write.
+  try { const sid = await $.session.id(), at = await $.clock.now(); await update($, readings, () => readingsFor(sid, at, turn, tests, ctxHistory, logs, seen)) } catch (err) { fault('readings write', err) }
 }
 
 // The tick (design §4): 1 Hz while a main turn or an agent runs; once a minute while tests, a limit, an armed failed run or a session need is shown.
@@ -272,7 +273,10 @@ const boot = ($: EngineInterface) => (booted ??= (async () => {
   if (restore) {
     restore = false
     const g = gen
-    try { const r = readingsOf(await read($, readings)); if (r && g === gen) ({ turn, tests, ctxHistory, logs } = r) } catch (err) { fault('boot: readings', err) }
+    try {
+      const r = readingsOf(await read($, readings)), sid = await $.session.id(), now = await $.clock.now()
+      if (r && g === gen && r.session === sid && now - r.at <= KEEP_MS) ({ turn, tests, ctxHistory, logs } = r)
+    } catch (err) { fault('boot: readings', err) }
   }
   try { takeUsage(await $.session.usage({ breakdown: 'summary' })); await writeStats($) } catch (err) { fault('boot: usage', err) }
   try { needShown = !!needOf(await read($, need)) } catch (err) { fault('boot: need', err) }

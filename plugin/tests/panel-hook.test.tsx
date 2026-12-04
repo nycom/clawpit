@@ -19,6 +19,7 @@ const setup = (on: OnT, o: { store?: Record<string, unknown>; usage?: unknown; s
   on('store.set', (_$, e) => { storeSets.push(e.key); store.set(e.key, e.value); return { value: undefined } })
   on('store.keys', () => ({ value: [...store.keys()] }))
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
+  on('session.id', () => ({ value: 's1' }))
   on('session.usage', () => ({ value: (o.usage ?? USAGE) as never }))
   if (o.surfaces) { const surfaces = o.surfaces; on('session.surfaces', () => ({ value: surfaces as never })) }
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))

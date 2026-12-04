@@ -80,8 +80,9 @@ export type BgRow = { id: string; h: string; kind: BgKind; title: string; tip: s
 export type SavvyFlow = { title: string; total: number; done: number; phase: 'plan' | 'design' | 'delegate' | 'review' | 'close'; isFinished: boolean; tasks: { title: string }[]
   doneTitles?: string[] }  // savvy's norm()-normalised titles of the tasks known done; older savvy leaves it out
 
-/** clawpit's per-turn readings, kept in its own `readings` atom across a plugin reload; v: the shape's version. */
-export type Readings = { v: 1; turn: { turn: TurnStat | null; cost0: number | null; session: SessionStat; idleSince: number | null }
+/** clawpit's per-turn readings, kept in its own `readings` atom across a plugin reload; v: the shape's version; session and at:
+ *  the session id and the time of the write, so only a reload of the same session, soon after, takes them back. */
+export type Readings = { v: 1; session: string; at: number; turn: { turn: TurnStat | null; cost0: number | null; session: SessionStat; idleSince: number | null }
   tests: TestStat | null; ctxHistory: number[]; logs: Record<string, LogLine[]> }
 
 declare module 'claude-code' {

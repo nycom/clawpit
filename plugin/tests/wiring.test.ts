@@ -19,6 +19,7 @@ const setup = (on: OnT, o: { store?: Record<string, unknown>; usage?: () => unkn
   on('store.delete', (_$, e) => { store.delete(e.key); return { value: undefined } })
   on('store.keys', () => ({ value: [...store.keys()] }))
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
+  on('session.id', () => ({ value: 's1' }))
   on('session.usage', async () => ({ value: (await (o.usage ?? (() => USAGE))()) as never }))
   if (o.surfaces) { const surfaces = o.surfaces; on('session.surfaces', () => ({ value: surfaces() as never })) }
   on('session.measure', (_$, e) => ({ changed: e.changed ?? [] }))
@@ -179,6 +180,17 @@ test('wiring: the stored durations are loaded at session.start and a new one app
   await done($, 'w1', 'answer', 300_000)
   expect(w.store.get('eta:implementer')).toEqual([1, 2, 300_000])
   expect(w.store.get('other')).toEqual([9])
+})
+
+// savvy's agents atom holding something other than a list (another savvy's shape) makes the readings write throw.
+test('wiring: a failed readings write still starts the tick', async ($, on) => {
+  const w = setup(on)
+  keep(on, w, null, {} as never)
+  await start($)
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  const at = w.mine('tick').length
+  await w.clock.advance(3_000)
+  expect(w.mine('tick').length - at).toBe(3)
 })
 
 test('wiring: the tick runs at 1 Hz while busy and stops when idle with nothing time-based on screen', async ($, on) => {
@@ -571,7 +583,7 @@ test('wiring: a measure that names only figures the panel does not draw reads no
 // D35: the per-turn readings live in clawpit's own readings atom, so a plugin reload keeps them; a reset clears them.
 type R = { v: number; turn: { session: { turns: number; tokens: number } }; tests: unknown; ctxHistory: number[]; logs: Record<string, unknown[]> }
 const LOG = { kind: 'step', text: 'step 2 of 4', at: T0 - 1000 }
-const KEPT = { v: 1, turn: { turn: null, cost0: 1, idleSince: T0 - 5000, session: { costUsd: 1, lastTurnUsd: 0.5, turns: 3, tokens: 900, agentMs: 60_000, turnCosts: [0.25, 0.25, 0.5] } },
+const KEPT = { v: 1, session: 's1', at: T0 - 5000, turn: { turn: null, cost0: 1, idleSince: T0 - 5000, session: { costUsd: 1, lastTurnUsd: 0.5, turns: 3, tokens: 900, agentMs: 60_000, turnCosts: [0.25, 0.25, 0.5] } },
   tests: { passed: 12, failed: 1, at: T0 - 2000 }, ctxHistory: [1000, 2000, 3000], logs: { w1: [LOG] } }
 // What a reload leaves: the engine still holds the readings atom (and savvy's agents) as the last load wrote them. Read
 // through state.get until clawpit writes its own readings again.
@@ -585,7 +597,7 @@ const keep = (on: OnT, w: ReturnType<typeof setup>, kept: unknown = KEPT, runs?:
   })
 }
 // costUsd: the session's own usage, read again at boot.
-const FRESH = { v: 1, turn: { turn: null, cost0: null, idleSince: null, session: { costUsd: 1, lastTurnUsd: null, turns: 0, tokens: 0, agentMs: 0 } }, tests: null, ctxHistory: [], logs: {} }
+const FRESH = { v: 1, session: 's1', at: T0, turn: { turn: null, cost0: null, idleSince: null, session: { costUsd: 1, lastTurnUsd: null, turns: 0, tokens: 0, agentMs: 0 } }, tests: null, ctxHistory: [], logs: {} }
 
 test('wiring: each main turn writes the readings beside the stats', async ($, on) => {
   const w = setup(on)
@@ -672,4 +684,20 @@ test('wiring: a reset clears the kept readings at once, before anything else is 
   keep(on, w)
   await $.classic.SessionStart({ source: 'clear' } as never)
   expect(w.mine('readings')[0]?.value).toBeNull()
+})
+
+test('wiring: kept readings from another session are not taken back', async ($, on) => {
+  const w = setup(on)
+  keep(on, w, { ...KEPT, session: 's0' })
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  expect((w.last('stats') as { session: { turns: number } }).session.turns).toBe(0)
+  expect((w.last('stats') as { tests: unknown }).tests).toBeNull()
+})
+
+test('wiring: kept readings written longer ago than a reload takes are not taken back', async ($, on) => {
+  const w = setup(on)
+  keep(on, w, { ...KEPT, at: T0 - 31 * 60_000 })
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  expect((w.last('stats') as { session: { turns: number } }).session.turns).toBe(0)
+  expect((w.last('stats') as { tests: unknown }).tests).toBeNull()
 })
