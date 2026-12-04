@@ -16,7 +16,8 @@ jobs:
       - run: npm ci
       - run: npx playwright install chromium
       - run: npm run test:scripts
-      # Pinned: the plugin API changes between releases. Bump it on purpose.
+      # Pinned: the plugin API changes between releases. Bump it on purpose, and rewrite both type-error lists with it
+      # (bash scripts/type-baseline.sh write plugin, then gauges): their messages quote the engine's types.
       - run: npm install -g @anthropic-ai/claude-code@2.1.330
       - run: claude plugin validate plugin
       - run: claude plugin validate gauges

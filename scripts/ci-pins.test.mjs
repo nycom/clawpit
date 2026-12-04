@@ -20,3 +20,8 @@ test('ci: release and beta wait on the floor checks', () => {
   assert.match(ci, /release:\n(?:.*\n)*?\s+needs: checks\n/)
   assert.match(ci, /beta:\n(?:.*\n)*?\s+needs: \[checks, versions\]\n/)
 })
+
+test('ci: the type-error lists are written with the Claude Code the gating job pins', () => {
+  for (const dir of ['plugin', 'gauges'])
+    assert.equal(readFileSync(join(ROOT, `scripts/type-baseline/${dir}.txt`), 'utf8').split('\n')[0], `# claude ${pins[0]}`, `${dir}: bump the pin and run bash scripts/type-baseline.sh write ${dir} together`)
+})

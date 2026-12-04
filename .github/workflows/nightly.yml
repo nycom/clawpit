@@ -16,6 +16,7 @@ jobs:
       - run: npm install -g @anthropic-ai/claude-code@latest
       - run: claude --version
       # Each step runs whatever failed before it, so one run shows every finding.
+      # The ratchet runs validate (red if it fails) and lists the type errors that differ from the pinned CLI's, for reading.
       - run: bash scripts/type-baseline.sh check plugin
         if: always()
       - run: bash scripts/type-baseline.sh check gauges
