@@ -8,7 +8,7 @@ import { bash, end, setup, spawn, T0 } from './drawing'
 // Scratch only: drives savvy-progress 1.6.0 through a run and prints the last value it wrote to each of its atoms.
 test('capture', { options: { sessionNeed: 'both' } }, async ($, on) => {
   const clock = setup(on)
-  mock.env(on, { HOME: '/home/k' })
+  mock.env(on, { HOME: '/h' })
   on('fs.stat', () => { throw new Error('ENOENT') })
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
   on('tool.register', (_$, e) => ({ value: { tool: e.name } }))
