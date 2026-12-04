@@ -16,9 +16,12 @@ const scratch = () => {
   chmodSync(join(d, 'bin/claude'), 0o755)
   return d
 }
-const run = (d, ...args) => spawnSync('bash', ['scripts/type-baseline.sh', ...args], {
-  cwd: d, env: { ...process.env, PATH: `${join(d, 'bin')}:${process.env.PATH}` }, encoding: 'utf8',
-})
+// The caller's TYPE_BASELINE_STRICT is dropped, so a test sees strict mode only where it sets it.
+const runWith = (env, d, ...args) => {
+  const { TYPE_BASELINE_STRICT: _, ...base } = process.env
+  return spawnSync('bash', ['scripts/type-baseline.sh', ...args], { cwd: d, env: { ...base, ...env, PATH: `${join(d, 'bin')}:${process.env.PATH}` }, encoding: 'utf8' })
+}
+const run = (d, ...args) => runWith({}, d, ...args)
 // Validate output for plugin/: one block per file, each error on its own `line N, column M` line.
 const output = files => Object.entries(files).map(([file, errors]) => [
   `Validating hooks: @ROOT@/plugin/${file}`, '', `⚠ Found ${errors.length} warnings:`, '',
@@ -106,9 +109,9 @@ test('type baseline: under another Claude Code the differences show and gate not
 test('type baseline: TYPE_BASELINE_STRICT=1 fails under another Claude Code', () => {
   inScratch(baseline, (_, d) => {
     writeFileSync(join(d, 'version.txt'), '2.1.400')
-    const r = spawnSync('bash', ['scripts/type-baseline.sh', 'check', 'plugin'], {
-      cwd: d, env: { ...process.env, TYPE_BASELINE_STRICT: '1', PATH: `${join(d, 'bin')}:${process.env.PATH}` }, encoding: 'utf8' })
+    const r = runWith({ TYPE_BASELINE_STRICT: '1' }, d, 'check', 'plugin')
     assert.equal(r.status, 1, r.stdout)
+    assert.equal(runWith({ TYPE_BASELINE_STRICT: '0' }, d, 'check', 'plugin').status, 0, 'only 1 turns strict on')
     assert.match(r.stdout, /is for Claude Code 2\.1\.330, this is 2\.1\.400/)
   })
 })
@@ -117,8 +120,7 @@ test('type baseline: a list with no header gates nothing, and fails under TYPE_B
   inScratch(baseline, (_, d) => {
     const list = join(d, 'scripts/type-baseline/plugin.txt')
     writeFileSync(list, readFileSync(list, 'utf8').split('\n').slice(1).join('\n'))
-    const strict = env => spawnSync('bash', ['scripts/type-baseline.sh', 'check', 'plugin'], {
-      cwd: d, env: { ...process.env, ...env, PATH: `${join(d, 'bin')}:${process.env.PATH}` }, encoding: 'utf8' })
+    const strict = env => runWith(env, d, 'check', 'plugin')
     assert.equal(strict({}).status, 0)
     const r = strict({ TYPE_BASELINE_STRICT: '1' })
     assert.equal(r.status, 1, r.stdout)

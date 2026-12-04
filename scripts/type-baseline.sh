@@ -38,7 +38,7 @@ want=$(sed -n '1s/^# claude //p' "$list")
 added=$(LC_ALL=C comm -13 <(grep -v '^#' "$list" || true) <(printf '%s\n' "$now" | grep . || true))
 gone=$(LC_ALL=C comm -23 <(grep -v '^#' "$list" || true) <(printf '%s\n' "$now" | grep . || true))
 if [[ $cli != "$want" ]]; then
-  strict=${TYPE_BASELINE_STRICT:-}
+  strict=; [[ ${TYPE_BASELINE_STRICT:-} != 1 ]] || strict=1
   echo; echo "type-baseline: $list is for Claude Code ${want:-unknown}, this is $cli; the differences below gate nothing${strict:+, but TYPE_BASELINE_STRICT is set, so this fails}"
   [[ -z $added ]] || { echo "only under $cli:"; echo "$added"; }
   [[ -z $gone ]] || { echo "only under ${want:-unknown}:"; echo "$gone"; }
