@@ -1,11 +1,8 @@
 // The per-turn readings kept in clawpit's own `readings` atom, so a plugin reload (which clears module memory but not
 // $.state) keeps the turn and session figures, the tests reading, the context history and the step logs.
-import type { SavvyRun, TestStat } from '../types'
+import type { Readings, SavvyRun, TestStat } from '../types'
 import type { Logs } from './track/steplog'
 import type { TurnState } from './track/turn'
-
-// v: the shape's version; a value of any other shape (another clawpit's, or junk) is not taken.
-export type Readings = { v: 1; turn: TurnState; tests: TestStat | null; ctxHistory: number[]; logs: Logs }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v)

@@ -80,6 +80,7 @@ let period = 0
 let wake: Timer | null = null
 let booted: Promise<void> | null = null
 let restore = false                             // this load has not taken the kept readings back yet; a reset drops them
+let gen = 0                                     // counts resets: a restore read across one is dropped
 let paneAsked = false                           // the pane opened by itself this session
 let benchOn = false                             // the `bench` setting, read at each load: /clawpit-bench is registered
 let benchReg: Promise<unknown> | null = null
@@ -100,7 +101,7 @@ const reset = () => {
   turn = emptyTurn(); tests = null; ctx = {}; ctxHistory = []; limits = []; settles = {}; planSince = null; needShown = false
   bgShown = false; stopped = new Map(); promptAt = 0; stopping = new Set(); bgLatest = []
   ticker?.cancel(); ticker = null; period = 0; wake?.cancel(); wake = null; paneAsked = false; benchReg = null; setupReg = null; bench = null
-  offers = []; refused = new Set(); showCost = true; hour12 = false; savvyRows = true; restore = false
+  offers = []; refused = new Set(); showCost = true; hour12 = false; savvyRows = true; restore = false; gen++
 }
 
 const usdOf = (u: { cost?: { usd: number } }) => u.cost?.usd ?? null
@@ -119,6 +120,9 @@ const takeUsage = (u: { context: { percent?: number; breakdown?: CtxInput['break
 // The usage figures the panel draws. A measure that names only others (promptCache moves on nearly every request since
 // 2.1.333) reads nothing; one with no list reads everything.
 const DRAWN: readonly string[] = ['context', 'rateLimits', 'cost']
+
+// A reset drops the kept readings at once, so a reload before the next stats write cannot take them back.
+const clearReadings = async ($: EngineInterface) => { try { await update($, readings, () => null) } catch (err) { fault('reset: readings', err) } }
 
 const writeStats = async ($: EngineInterface) => {
   const v = statsOf(await $.clock.now(), null)
@@ -267,7 +271,8 @@ const boot = ($: EngineInterface) => (booted ??= (async () => {
   try { seen = await read($, agents) } catch (err) { fault('boot: agents', err) }
   if (restore) {
     restore = false
-    try { const r = readingsOf(await read($, readings)); if (r) ({ turn, tests, ctxHistory, logs } = r) } catch (err) { fault('boot: readings', err) }
+    const g = gen
+    try { const r = readingsOf(await read($, readings)); if (r && g === gen) ({ turn, tests, ctxHistory, logs } = r) } catch (err) { fault('boot: readings', err) }
   }
   try { takeUsage(await $.session.usage({ breakdown: 'summary' })); await writeStats($) } catch (err) { fault('boot: usage', err) }
   try { needShown = !!needOf(await read($, need)) } catch (err) { fault('boot: need', err) }
@@ -360,6 +365,7 @@ export const register: Register = (on, options) => {
     const out = await next(e)
     reset()
     booted = null
+    await clearReadings($)
     if (takesOver([e.surface])) await takeOver($)
     await boot($)
     return out
@@ -372,6 +378,7 @@ export const register: Register = (on, options) => {
     if (e.source === 'clear' || e.source === 'resume') {
       reset()
       booted = null
+      await clearReadings($)
       try { await boot($) } catch (err) { fault('session swap', err) }
     }
     return out

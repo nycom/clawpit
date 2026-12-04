@@ -78,9 +78,13 @@ export type BgRow = { id: string; h: string; kind: BgKind; title: string; tip: s
 export type SavvyFlow = { title: string; total: number; done: number; phase: 'plan' | 'design' | 'delegate' | 'review' | 'close'; isFinished: boolean; tasks: { title: string }[]
   doneTitles?: string[] }  // savvy's norm()-normalised titles of the tasks known done; older savvy leaves it out
 
+/** clawpit's per-turn readings, kept in its own `readings` atom across a plugin reload; v: the shape's version. */
+export type Readings = { v: 1; turn: { turn: TurnStat | null; cost0: number | null; session: SessionStat; idleSince: number | null }
+  tests: TestStat | null; ctxHistory: number[]; logs: Record<string, LogLine[]> }
+
 declare module 'claude-code' {
   interface PluginState {
-    clawpit: { takeover: boolean; stats: Stats; ui: Ui; tick: number; idleSince: number | null; readings: import('../hooks/readings').Readings | null }
+    clawpit: { takeover: boolean; stats: Stats; ui: Ui; tick: number; idleSince: number | null; readings: Readings | null }
     'savvy-progress': { flow: SavvyFlow | null; agents: SavvyRun[]; need?: SavvyNeed | null; stages?: string[]; background?: SavvyBackground[]; contract?: number }
     ponytail: { band: PonytailBand }
   }

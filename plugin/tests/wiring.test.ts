@@ -642,3 +642,34 @@ test('wiring: kept readings of another shape are not taken', async ($, on) => {
   await $.turn.start({ text: 'go', turnId: 'm' } as never)
   expect((w.last('stats') as { tests: unknown; session: { turns: number } }).session.turns).toBe(0)
 })
+
+test('wiring: a /clear that lands while a reload reads the kept readings does not bring them back', async ($, on) => {
+  const w = setup(on)
+  on('classic.SessionStart', () => ({}) as never)
+  let release!: () => void, asked!: () => void
+  const gate = new Promise<void>(r => { release = r }), reached = new Promise<void>(r => { asked = r })
+  let first = true
+  on('state.get', async (_$, e, next) => {
+    const k = e as { plugin?: string; key?: string }
+    if (k.plugin === 'clawpit' && k.key === 'readings' && first) { first = false; asked(); await gate; return { value: { value: KEPT, version: 1 } } as never }
+    return next(e)
+  })
+  const boot = $.session.measure({} as never)   // the first observer of the new load: its boot waits on the readings read
+  await reached
+  const clear = $.classic.SessionStart({ source: 'clear' } as never)
+  await new Promise(r => setTimeout(r, 20))
+  release()
+  await Promise.all([boot, clear])
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  const s = w.last('stats') as { tests: unknown; session: { turns: number } }
+  expect([s.session.turns, s.tests]).toEqual([0, null])
+  expect((w.last('readings') as R).turn.session.turns).toBe(0)
+})
+
+test('wiring: a reset clears the kept readings at once, before anything else is read', async ($, on) => {
+  const w = setup(on)
+  on('classic.SessionStart', () => ({}) as never)
+  keep(on, w)
+  await $.classic.SessionStart({ source: 'clear' } as never)
+  expect(w.mine('readings')[0]?.value).toBeNull()
+})
