@@ -38,17 +38,18 @@ export const CAPTURED = {
       "model": "claude-opus-5-5",
       "status": "running",
       "startedAt": 1791547380000,
-      "contextTokens": 0,
+      "contextTokens": 4300,
       "contextMax": 1000000,
-      "tokens": 0,
-      "costUsd": 0,
-      "steps": 0,
+      "tokens": 4300,
+      "costUsd": 0.022,
+      "steps": 1,
       "round": 1,
       "modelFamily": "opus",
       "modelVersion": "5.5",
       "stepTotal": 4,
       "stepDone": 2,
-      "stepNote": "writing the test"
+      "stepNote": "writing the test",
+      "effort": "high"
     },
     {
       "id": "w3",
@@ -114,6 +115,22 @@ export const CAPTURED = {
       "kind": "shell",
       "text": "npm run dev -- --port 5173",
       "status": "running",
+      "startedAt": 1791547440000
+    },
+    {
+      "id": "b2",
+      "kind": "shell",
+      "text": "npm test -- --watch",
+      "status": "failed",
+      "startedAt": 1791547440000,
+      "endedAt": 1791547440000
+    },
+    {
+      "id": "wake:check CI",
+      "kind": "wakeup",
+      "text": "check CI again",
+      "status": "scheduled",
+      "nextAt": 1791548040000,
       "startedAt": 1791547440000
     },
     {
