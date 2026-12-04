@@ -15,7 +15,7 @@ const setup = ({ released = false } = {}) => {
   execFileSync('git', ['init', '-q', '--bare', join(dir, 'origin.git')])
   execFileSync('git', ['init', '-q', '-b', 'main', work])
   git('remote', 'add', 'origin', join(dir, 'origin.git'))
-  git('config', 'user.name', 'test'); git('config', 'user.email', 'test@example.invalid')
+  git('config', 'user.name', 'test'); git('config', 'user.email', '')
   const bump = v => {
     for (const [d, name] of [['plugin', 'clawpit'], ['gauges', 'clawpit-gauges']]) {
       mkdirSync(join(work, d, '.claude-plugin'), { recursive: true })
