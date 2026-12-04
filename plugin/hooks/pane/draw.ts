@@ -262,6 +262,7 @@ const runningRow = (a: CrewAgent, walk: boolean, open: boolean, W: number, now: 
 }
 
 const drawer = (a: CrewAgent, W: number, now: number, still: boolean, cost: boolean): El => {
+  const hs = helpersOf(a)   // nested helpers too: 'with helpers' is the whole subtree's cost
   const x = CRAB + GAP + 12, textW = W - x - GAP - 38 - PAD, failed = a.prop === 'fail'
   // A line under a second old plays the one-shot: it fades in from the right while the older lines slide down by its height.
   const fresh = !still && a.log.length > 0 && now - a.log[0].at < 1000
@@ -281,7 +282,8 @@ const drawer = (a: CrewAgent, W: number, now: number, still: boolean, cost: bool
     body += fresh ? `<g class="${i ? 'old' : 'nw'}">${entry}</g>` : entry
   })
   const foot: [string, string][] = [['steps', `${a.stepDone}/${a.stepTotal}`], ...(a.tries ? [['tries', String(a.tries)] as [string, string]] : []),
-    ['context', `${a.contextPct}%${modelLabel(a.model).window ? ` of ${modelLabel(a.model).window}` : ''}`], ...(cost ? [['cost', fmtCost(a.costUsd)] as [string, string]] : []), ...(failed ? [['ran', elapsed(a, now)] as [string, string]] : []),
+    ['context', `${a.contextPct}%${modelLabel(a.model).window ? ` of ${modelLabel(a.model).window}` : ''}`], ...(cost ? [['cost', fmtCost(a.costUsd)] as [string, string]] : []),
+    ...(cost && hs.length ? [['with helpers', fmtCost(hs.reduce((s, h) => s + h.costUsd, a.costUsd))] as [string, string]] : []), ...(failed ? [['ran', elapsed(a, now)] as [string, string]] : []),
     ...(a.usuallyMin == null ? [] : [['usually', `${a.usuallyMin}m`] as [string, string]])]
   body += `<rect x="${n(x)}" y="${y}" width="${n(W - x - PAD)}" height="1" class="track"/>`
   // Whole items per line; "usually" goes first, when it alone would take another line.
@@ -366,8 +368,8 @@ const helper = (a: CrewAgent, walk: boolean, depth: 1 | 2, W: number, now: numbe
   ] }
 }
 
-const kids = (item: Extract<PaneItem, { kind: 'kids' }>, W: number): El => {
-  const rs: Run[] = [[`${item.count} helpers`, 'muted'], ...(item.need ? [[` · ${item.need} needs you`, 'er'] as Run] : []), ...(item.failed ? [[` · ${item.failed} failed`, 'er'] as Run] : [])]
+const kids = (item: Extract<PaneItem, { kind: 'kids' }>, W: number, cost: boolean): El => {
+  const rs: Run[] = [[`${item.count} helpers`, 'muted'], ...(cost ? [[` · ${fmtCost(item.costUsd)}`, 'muted'] as Run] : []), ...(item.need ? [[` · ${item.need} needs you`, 'er'] as Run] : []), ...(item.failed ? [[` · ${item.failed} failed`, 'er'] as Run] : [])]
   const body = chevron(CRAB + GAP, 6, 10, !item.shut) + runs(CRAB + GAP + 16, 15, 11, rs, W - CRAB - GAP - 16)
   return image(`kids-${item.parentId}`, { source: doc(W, 22, body), alt: rs.map(r => r[0]).join('') + (item.shut ? ', folded' : ', open'), width: n(W), height: 22, press: `kids:${item.parentId}` }, false)
 }
@@ -461,7 +463,7 @@ const drawItem = (item: PaneItem, W: number, now: number, still: boolean, edge =
     case 'offer': return offerRow(item.offer, W)
     case 'drawer': return drawer(item.agent, W, now, still, cost)
     case 'helper': return helper(item.agent, item.walk, item.depth, W, now, edge, still)
-    case 'kids': return kids(item, W)
+    case 'kids': return kids(item, W, cost)
     case 'ended': return endedRow(item.agent, W, now, still)
     case 'bg': return bgRow(item.row, W, now, !!item.rule, clock)
     case 'more': return image(`more-${item.section}`, { source: doc(W, 22, text(CRAB + GAP, 15, 'muted', 12, `+${item.count} more`)),

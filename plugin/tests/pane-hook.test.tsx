@@ -212,9 +212,9 @@ test('pane hook: pressing the helpers toggle and the Ended toggle fold and unfol
   const helper = async () => (await svgAlt(ui, /^read the tests, /))?.alt
   const endedAlt = async () => (await client(ui, 'ended'))?.alt
   const endedRow = async () => (await svgAlt(ui, /^old work /))?.alt
-  expect([await kidsAlt(), await helper()]).toEqual(['1 helpers, open', expect.stringMatching(/^read the tests, /)])
+  expect([await kidsAlt(), await helper()]).toEqual([expect.stringMatching(/^1 helpers · ≈\$[\d.]+, open$/), expect.stringMatching(/^read the tests, /)])
   await press(ui, 'kids-w1')
-  expect([await kidsAlt(), await helper()]).toEqual(['1 helpers, folded', undefined])
+  expect([await kidsAlt(), await helper()]).toEqual([expect.stringMatching(/^1 helpers · ≈\$[\d.]+, folded$/), undefined])
   await press(ui, 'kids-w1')
   expect(await helper()).toMatch(/^read the tests, /)
   expect([await endedAlt(), await endedRow()]).toEqual(['Ended 1, folded', undefined])

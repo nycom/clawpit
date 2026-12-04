@@ -3,7 +3,7 @@ import type { CrewAgent } from '../types'
 import { INSTALL_SAVVY, paneTree, type El } from '../hooks/pane/draw'
 import { ENGINE_MAX, HOST_MAX } from '../hooks/pane/layout'
 import { pickLoops } from '../hooks/loops'
-import { modelLabel, textWidth } from '../hooks/text'
+import { fmtCost, modelLabel, textWidth } from '../hooks/text'
 import { helpersOf } from '../hooks/model'
 import { FONT, MONO } from '../hooks/tokens'
 import { NOW } from './fixtures/states'
@@ -97,12 +97,12 @@ test('pane: the drawer lists the log newest first, the error line, and the foote
 
 test('pane: helpers nest with the toggle text, and a failed helper is counted in er', () => {
   const t = paneTree(paneViewOf('failed')), kids = find(t, 'kids-rev')!
-  expect(inner(kids).press).toBe('kids:rev'); expect(words(kids)).toBe('2 helpers · 1 failed')
+  expect(inner(kids).press).toBe('kids:rev'); expect(words(kids)).toMatch(/^2 helpers · ≈\$[\d.]+ · 1 failed$/)
   expect(src(kids)).toMatch(/class="er"[^>]*> · 1 failed</)
   const k = keys(t)
   expect(k.indexOf('row-rev')).toBeLessThan(k.indexOf('helper-k2')); expect(k.indexOf('helper-k1')).toBeLessThan(k.indexOf('kids-rev'))
   expect(words(find(t, 'helper-k2'))).toContain('no "cacheKey" in src/')
-  expect(words(find(paneTree(paneViewOf('hydra')), 'kids-rev'))).toBe('2 helpers')
+  expect(words(find(paneTree({ ...paneViewOf('hydra'), showCost: false }), 'kids-rev'))).toBe('2 helpers')
   expect(find(paneTree(paneViewOf('helpers')), 'helper-k1')).toBeUndefined()
 })
 
@@ -203,11 +203,11 @@ test('pane: a waiting helper\'s segment in the crew bar is er, like a top-level 
 })
 
 test('pane: a folded toggle names the helpers that need you in er', () => {
-  const v = waitingHelper(), kids = (shut: string[]) => find(paneTree({ ...v, ui: { ...v.ui, shut } }), 'kids-rev')!
+  const v = { ...waitingHelper(), showCost: false }, kids = (shut: string[]) => find(paneTree({ ...v, ui: { ...v.ui, shut } }), 'kids-rev')!
   expect(words(kids(['rev']))).toBe('2 helpers · 1 needs you'); expect(src(kids(['rev']))).toMatch(/class="er"[^>]*> · 1 needs you</)
   expect(words(kids([]))).toBe('2 helpers')
   const failed = paneViewOf('failed'), both = withAgents(failed, a => a.map(x => (x.id === 'rev' ? { ...x, helpers: x.helpers.map(h => (h.id === 'k1' ? { ...h, state: 'need' as const } : h)) } : x)))
-  expect(words(find(paneTree({ ...both, ui: { ...both.ui, shut: ['rev'] } }), 'kids-rev'))).toBe('2 helpers · 1 needs you · 1 failed')
+  expect(words(find(paneTree({ ...both, showCost: false, ui: { ...both.ui, shut: ['rev'] } }), 'kids-rev'))).toBe('2 helpers · 1 needs you · 1 failed')
 })
 
 test('pane: a helper of a helper sits under it on the same tree line, indented', () => {
@@ -217,7 +217,10 @@ test('pane: a helper of a helper sits under it on the same tree line, indented',
   expect(inner(crab3).width).toBeGreaterThan(inner(crab1).width as number)
   for (const c of [crab1, crab3]) expect(src(c)).toContain('<rect x="12" y="0" width="1.5" height="32" class="track"/>')
   expect((inner(find(t, 'helper-k3')!).width as number) + (inner(crab3).width as number)).toBe(52 * 8.5)
-  expect(words(find(t, 'kids-rev'))).toBe('3 helpers')
+  // The toggle's cost counts the nested k3 too.
+  const rev = v.crew.agents.find(a => a.id === 'rev')!
+  expect(helpersOf(rev).map(h => h.id)).toContain('k3')
+  expect(words(find(t, 'kids-rev'))).toBe(`3 helpers · ${fmtCost(helpersOf(rev).reduce((s, h) => s + h.costUsd, 0))}`)
 })
 
 test('pane: step blocks stop at 11 and fill in proportion', () => {
@@ -807,4 +810,26 @@ test('pane: the head counts an ended run that failed as failed, not done', () =>
   const t = paneTree({ ...v, crew: { ...v.crew, agents: [], ended: [failedEnd], counts: { need: 0, failed: 0, running: 0, done: 0 } } })
   expect(words(find(t, 'head'))).toContain('1 failed · 0 running · 0 done')
   expect(String(inner(find(t, 'head')!).alt)).toContain('1 failed · 0 running · 0 done')
+})
+
+// D50: what a parent's helpers cost, nested helpers too, beside its own cost; drawn only when showCost allows.
+test('pane: a parent\'s drawer adds what it and its helpers cost together; showCost false drops it', () => {
+  const v = paneViewOf('failed'), ui = { ...v.ui, open: 'rev' }, open = { ...v, ui, loops: pickLoops(v.crew, ui, true, true) }
+  const rev = v.crew.agents.find(a => a.id === 'rev')!, all = rev.costUsd + helpersOf(rev).reduce((s, h) => s + h.costUsd, 0)
+  expect(helpersOf(rev).length).toBeGreaterThan(0)
+  const drawer = (x: typeof v) => words(find(paneTree(x), 'drawer-rev'))
+  expect(drawer(open)).toContain(`cost ${fmtCost(rev.costUsd)} with helpers ${fmtCost(all)}`)
+  expect(drawer({ ...open, showCost: false })).not.toContain('with helpers')
+  // An agent with no helpers shows its own cost only.
+  const e2e = { ...open, ui: { ...ui, open: 'e2e' } }
+  expect(words(find(paneTree(e2e), 'drawer-e2e'))).not.toContain('with helpers')
+})
+
+test('pane: the helpers row says what its helpers cost, nested ones too; showCost false drops it', () => {
+  const v = paneViewOf('failed'), rev = v.crew.agents.find(a => a.id === 'rev')!
+  const sum = helpersOf(rev).reduce((s, h) => s + h.costUsd, 0)
+  const kids = (x: typeof v) => find(paneTree(x), 'kids-rev')!
+  expect(words(kids(v))).toBe(`2 helpers · ${fmtCost(sum)} · 1 failed`)
+  expect(String(inner(kids(v)).alt)).toContain(`2 helpers · ${fmtCost(sum)}`)
+  expect(words(kids({ ...v, showCost: false }))).toBe('2 helpers · 1 failed')
 })
