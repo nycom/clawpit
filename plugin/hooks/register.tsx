@@ -20,7 +20,7 @@ import { MOTION } from './tokens'
 import { OFFER_FROM, OFFER_NOTE, listFailed, notSavedOf, offersOf, questionsOf, resultOf, writesOf, type Answer } from './setup'
 import { faultsOf } from './faults'
 import { contractReader } from './contract'
-import { KEEP_MS, readingsFor, readingsOf } from './readings'
+import { readingsFor, readingsOf } from './readings'
 
 // Wiring only: the atoms, the observers that feed the trackers, the render hooks, the Client presses, and `view`.
 
@@ -128,8 +128,10 @@ const writeStats = async ($: EngineInterface) => {
   const v = statsOf(await $.clock.now(), null)
   await update($, stats, () => v)
   // A failed readings write costs only the next reload's figures, so it must not stop the tick that follows a stats write.
-  try { const sid = await $.session.id(), at = await $.clock.now(); await update($, readings, () => readingsFor(sid, at, turn, tests, ctxHistory, logs, seen)) } catch (err) { fault('readings write', err) }
+  try { const sid = await $.session.id(), n = await promptsOf($); await update($, readings, () => readingsFor(sid, n, turn, tests, ctxHistory, logs, seen)) } catch (err) { fault('readings write', err) }
 }
+// The engine's count of the session's prompts; -1 where it cannot say, so a write and a reload that both cannot still match.
+const promptsOf = async ($: EngineInterface) => { try { return await $.session.turns() } catch { return -1 } }
 
 // The tick (design §4): 1 Hz while a main turn or an agent runs; once a minute while tests, a limit, an armed failed run or a session need is shown.
 // shortcut: "on screen" is read as "present"; the render hooks know the fitted columns, so pass them in if idle minute ticks show up.
@@ -269,13 +271,13 @@ const boot = ($: EngineInterface) => (booted ??= (async () => {
   await readOffers($)
   // The engine's record of panes outlives a reload; module memory and the ui atom's paneOpen do not.
   try { if ((await $.ui.panes()).some(p => p.id === PANE_ID)) await update($, ui, u => ({ ...u, paneOpen: true })) } catch (err) { unlessAbsent('boot: panes', err) }
-  try { seen = await read($, agents) } catch (err) { fault('boot: agents', err) }
+  try { const v = await read($, agents); seen = Array.isArray(v) ? v : [] } catch (err) { fault('boot: agents', err) }
   if (restore) {
     restore = false
     const g = gen
     try {
-      const r = readingsOf(await read($, readings)), sid = await $.session.id(), now = await $.clock.now()
-      if (r && g === gen && r.session === sid && now - r.at <= KEEP_MS) ({ turn, tests, ctxHistory, logs } = r)
+      const r = readingsOf(await read($, readings)), sid = await $.session.id(), n = await promptsOf($)
+      if (r && g === gen && r.session === sid && r.turns === n) ({ turn, tests, ctxHistory, logs } = r)
     } catch (err) { fault('boot: readings', err) }
   }
   try { takeUsage(await $.session.usage({ breakdown: 'summary' })); await writeStats($) } catch (err) { fault('boot: usage', err) }

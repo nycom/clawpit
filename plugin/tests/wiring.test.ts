@@ -10,7 +10,7 @@ const USAGE = { startedAt: T0, context: { window: 200_000 }, rateLimits: [], cos
 
 // The engine beneath clawpit: a frozen clock, a store in memory whose writes are counted, the answers
 // each event needs, and a record of every atom write.
-const setup = (on: OnT, o: { store?: Record<string, unknown>; usage?: () => unknown; surfaces?: () => string[] } = {}) => {
+const setup = (on: OnT, o: { store?: Record<string, unknown>; usage?: () => unknown; surfaces?: () => string[]; idThrows?: boolean } = {}) => {
   const clock = mock.clock(on, { now: T0 })
   const store = new Map<string, unknown>(Object.entries(o.store ?? {}))
   const storeSets: string[] = []
@@ -19,7 +19,9 @@ const setup = (on: OnT, o: { store?: Record<string, unknown>; usage?: () => unkn
   on('store.delete', (_$, e) => { store.delete(e.key); return { value: undefined } })
   on('store.keys', () => ({ value: [...store.keys()] }))
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
-  on('session.id', () => ({ value: 's1' }))
+  on('session.id', () => { if (o.idThrows) throw new Error('no session'); return { value: 's1' } })
+  const prompts = { n: 3 }   // the engine's count of the session's prompts, as $.session.turns() gives it
+  on('session.turns', () => ({ value: prompts.n }))
   on('session.usage', async () => ({ value: (await (o.usage ?? (() => USAGE))()) as never }))
   if (o.surfaces) { const surfaces = o.surfaces; on('session.surfaces', () => ({ value: surfaces() as never })) }
   on('session.measure', (_$, e) => ({ changed: e.changed ?? [] }))
@@ -35,7 +37,7 @@ const setup = (on: OnT, o: { store?: Record<string, unknown>; usage?: () => unkn
   const last = (key: string) => mine(key).at(-1)?.value
     // Whether clawpit's takeover read true when each spawn reached beneath clawpit.
   const takenAtSpawn = () => writes.flatMap((w, i) => w.key === 'spawn' ? [writes.slice(0, i).some(x => x.plugin === 'clawpit' && x.key === 'takeover' && x.value === true)] : [])
-  return { clock, store, storeSets, writes, mine, last, takenAtSpawn }
+  return { clock, store, storeSets, writes, mine, last, takenAtSpawn, prompts }
 }
 
 const start = ($: $T, surface: 'desktop' | 'terminal' = 'desktop') => $.session.start({ cwd: '/', surface, isInteractive: true })
@@ -182,10 +184,8 @@ test('wiring: the stored durations are loaded at session.start and a new one app
   expect(w.store.get('other')).toEqual([9])
 })
 
-// savvy's agents atom holding something other than a list (another savvy's shape) makes the readings write throw.
 test('wiring: a failed readings write still starts the tick', async ($, on) => {
-  const w = setup(on)
-  keep(on, w, null, {} as never)
+  const w = setup(on, { idThrows: true })
   await start($)
   await $.turn.start({ text: 'go', turnId: 'm' } as never)
   const at = w.mine('tick').length
@@ -583,7 +583,7 @@ test('wiring: a measure that names only figures the panel does not draw reads no
 // D35: the per-turn readings live in clawpit's own readings atom, so a plugin reload keeps them; a reset clears them.
 type R = { v: number; turn: { session: { turns: number; tokens: number } }; tests: unknown; ctxHistory: number[]; logs: Record<string, unknown[]> }
 const LOG = { kind: 'step', text: 'step 2 of 4', at: T0 - 1000 }
-const KEPT = { v: 1, session: 's1', at: T0 - 5000, turn: { turn: null, cost0: 1, idleSince: T0 - 5000, session: { costUsd: 1, lastTurnUsd: 0.5, turns: 3, tokens: 900, agentMs: 60_000, turnCosts: [0.25, 0.25, 0.5] } },
+const KEPT = { v: 1, session: 's1', turns: 3, turn: { turn: null, cost0: 1, idleSince: T0 - 5000, session: { costUsd: 1, lastTurnUsd: 0.5, turns: 3, tokens: 900, agentMs: 60_000, turnCosts: [0.25, 0.25, 0.5] } },
   tests: { passed: 12, failed: 1, at: T0 - 2000 }, ctxHistory: [1000, 2000, 3000], logs: { w1: [LOG] } }
 // What a reload leaves: the engine still holds the readings atom (and savvy's agents) as the last load wrote them. Read
 // through state.get until clawpit writes its own readings again.
@@ -597,7 +597,7 @@ const keep = (on: OnT, w: ReturnType<typeof setup>, kept: unknown = KEPT, runs?:
   })
 }
 // costUsd: the session's own usage, read again at boot.
-const FRESH = { v: 1, session: 's1', at: T0, turn: { turn: null, cost0: null, idleSince: null, session: { costUsd: 1, lastTurnUsd: null, turns: 0, tokens: 0, agentMs: 0 } }, tests: null, ctxHistory: [], logs: {} }
+const FRESH = { v: 1, session: 's1', turns: 3, turn: { turn: null, cost0: null, idleSince: null, session: { costUsd: 1, lastTurnUsd: null, turns: 0, tokens: 0, agentMs: 0 } }, tests: null, ctxHistory: [], logs: {} }
 
 test('wiring: each main turn writes the readings beside the stats', async ($, on) => {
   const w = setup(on)
@@ -668,10 +668,9 @@ test('wiring: a /clear that lands while a reload reads the kept readings does no
   })
   const boot = $.session.measure({} as never)   // the first observer of the new load: its boot waits on the readings read
   await reached
-  const clear = $.classic.SessionStart({ source: 'clear' } as never)
-  await new Promise(r => setTimeout(r, 20))
+  await $.classic.SessionStart({ source: 'clear' } as never)   // the reset lands in full while the reload's read still waits
   release()
-  await Promise.all([boot, clear])
+  await boot
   await $.turn.start({ text: 'go', turnId: 'm' } as never)
   const s = w.last('stats') as { tests: unknown; session: { turns: number } }
   expect([s.session.turns, s.tests]).toEqual([0, null])
@@ -694,10 +693,30 @@ test('wiring: kept readings from another session are not taken back', async ($, 
   expect((w.last('stats') as { tests: unknown }).tests).toBeNull()
 })
 
-test('wiring: kept readings written longer ago than a reload takes are not taken back', async ($, on) => {
+test('wiring: kept readings are not taken back when the session had prompts since they were written', async ($, on) => {
   const w = setup(on)
-  keep(on, w, { ...KEPT, at: T0 - 31 * 60_000 })
+  keep(on, w)
+  w.prompts.n = 5   // two prompts went by while clawpit was off
   await $.turn.start({ text: 'go', turnId: 'm' } as never)
   expect((w.last('stats') as { session: { turns: number } }).session.turns).toBe(0)
   expect((w.last('stats') as { tests: unknown }).tests).toBeNull()
+})
+
+test('wiring: a reload hours after the last turn, with no prompt since, still takes the readings back', async ($, on) => {
+  const w = setup(on)
+  keep(on, w)
+  await w.clock.advance(3 * 60 * 60_000)
+  await $.session.measure({ changed: ['context'] } as never)
+  expect((w.last('stats') as { session: { turns: number } }).session.turns).toBe(3)
+})
+
+test('wiring: savvy agents that are not a list read as none at boot, and the tick stops when idle', async ($, on) => {
+  const w = setup(on)
+  keep(on, w, null, {} as never)
+  await start($)
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  await done($, undefined)
+  const idle = w.mine('tick').length
+  await w.clock.advance(10_000)
+  expect(w.mine('tick').length).toBe(idle)
 })
