@@ -2,7 +2,7 @@
 
 An instrument panel above the prompt and a crew pane beside it, for the Claude Code desktop app.
 
-**Requirements:** the Claude Code desktop app, on Claude Code 2.1.330 or later (the version CI runs; older ones are untested), and savvy-progress, which the first install line below brings with it. The terminal, VS Code and mobile get no panel and no pane.
+**Requirements:** the Claude Code desktop app, on Claude Code 2.1.330 or later (the oldest version CI runs; it also runs 2.1.336, and older ones are untested), and savvy-progress, which the first install line below brings with it. The terminal, VS Code and mobile get no panel and no pane.
 
 - **The panel** shows what matters right now: context left and when it auto-compacts, the 5-hour and 7-day limits against pace and when each resets (a calm limit says when it resets first, one ahead of pace its pace first), this turn's clock, lines changed and cost, the session's cost and tokens (input, output and cache writes; cache reads are left out, as in savvy-progress), tests, and the Hydra plan's phase and tasks. Columns appear only when they have something to say and fit the width.
 - **The Agents pane** is a roster of every subagent and crew: who needs you, who has failed, who is running, what runs in the background, who has ended. Each agent is a pixel crab holding the tool it's using, with time left, its steps, and a log that opens with a click.
