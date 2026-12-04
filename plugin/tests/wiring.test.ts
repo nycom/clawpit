@@ -21,7 +21,7 @@ const setup = (on: OnT, o: { store?: Record<string, unknown>; usage?: () => unkn
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
   on('session.usage', async () => ({ value: (await (o.usage ?? (() => USAGE))()) as never }))
   if (o.surfaces) { const surfaces = o.surfaces; on('session.surfaces', () => ({ value: surfaces() as never })) }
-  on('session.measure', (_$, e) => ({ changed: e.changed }))
+  on('session.measure', (_$, e) => ({ changed: e.changed ?? [] }))
   on('session.attach', (_$, e) => ({ clientId: e.clientId }))
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
@@ -550,7 +550,7 @@ test('setup command: pending answers are applied at the next boot, once, and onl
   expect(w.store.has('setupPending')).toBe(false)
 })
 
-test('wiring: a measure that names only figures the panel does not draw reads nothing', async ($, on) => {
+test('wiring: a measure that names only figures the panel does not draw reads nothing; no list reads all', async ($, on) => {
   let reads = 0
   const w = setup(on, { usage: () => { reads += 1; return USAGE } })
   await start($)
@@ -562,4 +562,8 @@ test('wiring: a measure that names only figures the panel does not draw reads no
     await $.session.measure({ changed } as never)
     expect(reads).toBe(n + 1)
   }
+  // An engine that sends no list: everything is read.
+  const n = reads
+  await $.session.measure({} as never)
+  expect(reads).toBe(n + 1)
 })

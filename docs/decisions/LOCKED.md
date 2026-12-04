@@ -145,7 +145,7 @@ Taken by the maintainer after a design review and a design critique of the gauge
 
 ## Release health and readings: shipped 2026-12-04
 
-Shipped in 0.2.0 from the 2026-12-04 roadmap rows D7, D11, D12, D17 and D18; recorded here for the maintainer's OK in its PR.
+Shipped in 0.2.0; recorded here for the maintainer's OK in its PR.
 - **Setup names what failed:** /clawpit-setup's one-line answer names each write the settings refused or that failed, with its reason ("Not saved: <key> (<reason>)."), and counts only saved writes. Only a missing `$.config` or `$.ui.ask` reads as an older Claude Code; any other failure to read the settings is shown as it is ("Setup could not read the settings: <error>. Use /config.") and counted as a caught error. Setting keys and writes are unchanged.
 - **Caught errors in setup's answer:** when clawpit's hooks have caught errors since it loaded, setup's answer ends with their count and the first ("2 errors caught since clawpit loaded, first in <where>: <error>."). The toggle's alt keeps its wording. A line on the pane head waits for a by-eye call.
 - **Tokens on savvy-progress's basis:** the session's tokens count input, output and cache writes; cache reads are left out, as savvy-progress does from 1.4.3. Same atom field (`stats.session.tokens`), smaller number.

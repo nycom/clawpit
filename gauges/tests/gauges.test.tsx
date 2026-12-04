@@ -21,7 +21,7 @@ const setup = (on: OnT, o: { store?: Record<string, unknown>; usage?: unknown } 
   on('session.usage', () => { reads += 1; return { value: usage as never } })
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
-  on('session.measure', (_$, e) => ({ changed: e.changed }))
+  on('session.measure', (_$, e) => ({ changed: e.changed ?? [] }))
   const commands: string[] = []
   on('command.run', (_$, e) => { commands.push(e.command); return { text: '' } })
   const writes: { key: string; value: unknown }[] = []
@@ -244,7 +244,7 @@ test('gauges: the context history starts over on a /clear, not on a compaction',
   expect(turnsLeft()).toBeNull()
 })
 
-test('gauges: a measure that names only figures the gauges do not draw reads nothing', async ($, on) => {
+test('gauges: a measure that names only figures the gauges do not draw reads nothing; no list reads all', async ($, on) => {
   const w = setup(on)
   await start($)
   const before = { reads: w.reads(), writes: w.count() }
@@ -255,6 +255,10 @@ test('gauges: a measure that names only figures the gauges do not draw reads not
     await $.session.measure({ changed } as never)
     expect(w.reads()).toBe(n + 1)
   }
+  // An engine that sends no list: everything is read.
+  const n = w.reads()
+  await $.session.measure({} as never)
+  expect(w.reads()).toBe(n + 1)
 })
 
 test('gauges: a session swap runs what is beneath first, while the old readings stand, and hands on its answer as it is', async ($, on) => {
