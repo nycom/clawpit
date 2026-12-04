@@ -24,10 +24,24 @@ test('turn: armed while busy, for ten minutes of idle, then not', () => {
   const idle = onComplete(onStart(emptyTurn(), 0, 0), { isMain: true, durationMs: 1, tokens: 0 }, 1000, 0)
   expect(isArmed(onStart(emptyTurn(), 0, 0), 5)).toBe(true); expect(isArmed(idle, 1000 + 599_999)).toBe(true); expect(isArmed(idle, 1000 + 600_000)).toBe(false)
 })
-test('turn: turnCosts keeps the last 20 main-turn costs, newest last; an agent turn or no reading adds none', () => {
+test('turn: turnCosts keeps the last 20 main turns, newest last; an agent turn adds none, a turn with no reading adds a null', () => {
   let s = emptyTurn(), usd = 0
   for (let i = 1; i <= 25; i++) { s = onStart(s, i * 10, usd); usd += i / 100; s = onComplete(s, { isMain: true, durationMs: 1, tokens: 0 }, i * 10 + 5, usd) }
   expect(s.session.turnCosts!.length).toBe(20); near(s.session.turnCosts![0], 0.06); near(s.session.turnCosts!.at(-1)!, 0.25)
   expect(onComplete(s, { isMain: false, durationMs: 1, tokens: 1 }, 999, usd + 1).session.turnCosts).toEqual(s.session.turnCosts)
-  expect(onComplete(onStart(emptyTurn(), 0, null), { isMain: true, durationMs: 1, tokens: 0 }, 5, null).session.turnCosts).toEqual([])
+  expect(onComplete(onStart(emptyTurn(), 0, null), { isMain: true, durationMs: 1, tokens: 0 }, 5, null).session.turnCosts).toEqual([null])
+})
+test('turn: a main turn with no cost reading keeps its place in turnCosts', () => {
+  const main = { isMain: true, durationMs: 1, tokens: 0 }
+  let s = onComplete(onStart(emptyTurn(), 0, 1), main, 5, 1.5)
+  s = onComplete(onStart(s, 10, null), main, 15, null)
+  s = onComplete(onStart(s, 20, 2), main, 25, 2.25)
+  const c = s.session.turnCosts!
+  expect(c.length).toBe(3); near(c[0], 0.5); expect(c[1]).toBeNull(); near(c[2], 0.25)
+  expect(s.session.turns).toBe(3); expect(s.session.lastTurnUsd).not.toBeNull()
+})
+test('turn: turnCosts stays capped at 20 when turns have no reading', () => {
+  let s = emptyTurn()
+  for (let i = 0; i < 21; i++) s = onComplete(onStart(s, i * 10, null), { isMain: true, durationMs: 1, tokens: 0 }, i * 10 + 5, null)
+  expect(s.session.turnCosts!.length).toBe(20); expect(s.session.turnCosts!.every(c => c === null)).toBe(true); expect(s.session.turns).toBe(21)
 })

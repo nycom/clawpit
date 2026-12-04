@@ -493,10 +493,12 @@ export const itemCost = (item: PaneItem): { host: number; engine: number } => {
 }
 
 // The costs view: a back row, then the session total and the last turns' costs, newest first. Finished figures are exact.
+// A turn with no cost reading (a null entry) keeps its number and draws no row.
 const usd = (v: number) => fmtCost(v).replace('≈', '')
 const costsView = (s: SessionStat, W: number): El[] => {
   const back = `<g transform="translate(0 9) rotate(180 5 5)">${icon('chev', 10, 's-muted')}</g>` + runs(16, 18, 12, [['Agents', 'muted']], W - 16)
-  const list = (s.turnCosts ?? []).map((c, i, all) => ({ turn: s.turns - (all.length - 1 - i), c })).reverse()
+  const list = (s.turnCosts ?? []).map((c, i, all) => ({ turn: s.turns - (all.length - 1 - i), c }))
+    .filter((r): r is { turn: number; c: number } => r.c !== null).reverse()
   const sum: Run[] = s.costUsd === null ? [['no reading yet', 'muted']] : [[usd(s.costUsd), 'fg', 600], [` · ${s.turns} turn${s.turns === 1 ? '' : 's'}`, 'muted']]
   // Under a section header, each amount right-aligns where the rows' reading column ends; only the total is bold.
   const rx = W - PAD - CHEV - GAP, header = text(0, 62, 'muted', 12, `Last ${list.length} turn${list.length === 1 ? '' : 's'}`, { weight: 600 })
