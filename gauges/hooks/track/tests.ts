@@ -22,10 +22,14 @@ const n = (re: RegExp, line = '') => { const m = re.exec(line); return m ? Numbe
 const countsOf = (streams: string[]): { passed: number; failed: number } | null => {
   const mvn = streams.map(s => [...s.matchAll(/Tests run:\s*(\d+),\s*Failures:\s*(\d+),\s*Errors:\s*(\d+)/gi)].at(-1)).find(Boolean)
   if (mvn) { const failed = Number(mvn[2]) + Number(mvn[3]); return { passed: Number(mvn[1]) - failed, failed } }
+  // cargo prints one line per crate and doc tests: they add up.
+  const cargo = streams.map(s => [...s.matchAll(/^test result: \w+\. (\d+) passed; (\d+) failed/gm)]).find(m => m.length)
+  if (cargo) return cargo.reduce((c, m) => ({ passed: c.passed + Number(m[1]), failed: c.failed + Number(m[2]) }), { passed: 0, failed: 0 })
   const lines = streams.map(s => s.split('\n').filter(l => SUMMARY.test(l)).reverse())
   const find = (re: RegExp) => lines.map(ls => ls.find(l => re.test(l))).find(Boolean)
-  const p = find(PASS), f = find(FAIL)
-  return p || f ? { passed: n(PASS, p), failed: n(FAIL, f) + n(ERRORS, f ?? p) } : null
+  // pytest with only errors ends its line in its time: "1 error in 0.5s".
+  const p = find(PASS), f = find(FAIL), e = p || f ? undefined : find(/\d+ errors?\b.* in [\d.]+\w*\W*$/i)
+  return p || f || e ? { passed: n(PASS, p), failed: n(FAIL, f) + n(ERRORS, f ?? p ?? e) } : null
 }
 
 // One failing test per line: bun and `claude plugin test`, node:test, pytest, jest and vitest, playwright (the part after the last ›).
