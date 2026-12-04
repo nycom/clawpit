@@ -97,7 +97,7 @@ test('pane: the drawer lists the log newest first, the error line, and the foote
 
 test('pane: helpers nest with the toggle text, and a failed helper is counted in er', () => {
   const t = paneTree(paneViewOf('failed')), kids = find(t, 'kids-rev')!
-  expect(inner(kids).press).toBe('kids:rev'); expect(words(kids)).toMatch(/^2 helpers · ≈\$[\d.]+ · 1 failed$/)
+  expect(inner(kids).press).toBe('kids:rev'); expect(words(kids)).toMatch(/^2 helpers · 1 failed · ≈\$[\d.]+$/)
   expect(src(kids)).toMatch(/class="er"[^>]*> · 1 failed</)
   const k = keys(t)
   expect(k.indexOf('row-rev')).toBeLessThan(k.indexOf('helper-k2')); expect(k.indexOf('helper-k1')).toBeLessThan(k.indexOf('kids-rev'))
@@ -829,7 +829,16 @@ test('pane: the helpers row says what its helpers cost, nested ones too; showCos
   const v = paneViewOf('failed'), rev = v.crew.agents.find(a => a.id === 'rev')!
   const sum = helpersOf(rev).reduce((s, h) => s + h.costUsd, 0)
   const kids = (x: typeof v) => find(paneTree(x), 'kids-rev')!
-  expect(words(kids(v))).toBe(`2 helpers · ${fmtCost(sum)} · 1 failed`)
-  expect(String(inner(kids(v)).alt)).toContain(`2 helpers · ${fmtCost(sum)}`)
+  expect(words(kids(v))).toBe(`2 helpers · 1 failed · ${fmtCost(sum)}`)
+  expect(String(inner(kids(v)).alt)).toContain(`2 helpers · 1 failed · ${fmtCost(sum)}`)
   expect(words(kids({ ...v, showCost: false }))).toBe('2 helpers · 1 failed')
+})
+
+test('pane: the helpers cost goes last, so a narrow pane cuts it before "needs you" or "failed"', () => {
+  for (let columns = 28; columns <= 64; columns += 1) {
+    const f = paneViewOf('failed', { columns }), both = withAgents(f, a => a.map(x => (x.id === 'rev' ? { ...x, helpers: x.helpers.map(h => (h.id === 'k1' ? { ...h, state: 'need' as const } : h)) } : x)))
+    const v = { ...both, ui: { ...both.ui, shut: ['rev'] } }
+    const alerts = (x: typeof v) => words(find(paneTree(x), 'kids-rev')).split(' · ').filter(s => /needs you|failed/.test(s))
+    expect(`${columns}: ${alerts(v)}`).toBe(`${columns}: ${alerts({ ...v, showCost: false })}`)
+  }
 })

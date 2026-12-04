@@ -369,7 +369,8 @@ const helper = (a: CrewAgent, walk: boolean, depth: 1 | 2, W: number, now: numbe
 }
 
 const kids = (item: Extract<PaneItem, { kind: 'kids' }>, W: number, cost: boolean): El => {
-  const rs: Run[] = [[`${item.count} helpers`, 'muted'], ...(cost ? [[` · ${fmtCost(item.costUsd)}`, 'muted'] as Run] : []), ...(item.need ? [[` · ${item.need} needs you`, 'er'] as Run] : []), ...(item.failed ? [[` · ${item.failed} failed`, 'er'] as Run] : [])]
+  // The cost goes last, so a narrow pane cuts it before an alert.
+  const rs: Run[] = [[`${item.count} helpers`, 'muted'], ...(item.need ? [[` · ${item.need} needs you`, 'er'] as Run] : []), ...(item.failed ? [[` · ${item.failed} failed`, 'er'] as Run] : []), ...(cost ? [[` · ${fmtCost(item.costUsd)}`, 'muted'] as Run] : [])]
   const body = chevron(CRAB + GAP, 6, 10, !item.shut) + runs(CRAB + GAP + 16, 15, 11, rs, W - CRAB - GAP - 16)
   return image(`kids-${item.parentId}`, { source: doc(W, 22, body), alt: rs.map(r => r[0]).join('') + (item.shut ? ', folded' : ', open'), width: n(W), height: 22, press: `kids:${item.parentId}` }, false)
 }
