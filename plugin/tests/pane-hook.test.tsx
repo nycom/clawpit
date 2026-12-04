@@ -24,6 +24,7 @@ const setup = (on: OnT, o: { store?: Record<string, unknown>; surfaces?: string[
   let session = 0
   on('session.start', (_$, e) => { session += 1; return { cwd: e.cwd } })
   on('session.id', () => ({ value: `s${session}` }))
+  on('classic.SessionStart', (_$, e) => { if (e.source === 'clear' || e.source === 'resume') session += 1; return {} })
   if (o.surfaces) { const surfaces = o.surfaces; on('session.surfaces', () => ({ value: surfaces as never })) }
   on('session.usage', () => ({ value: (o.usage?.() ?? USAGE) as never }))
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
@@ -137,6 +138,22 @@ test('pane hook: after a reload in a new session, the first spawn opens the pane
   await spawn($, 'after the reload')
   expect(w.opens).toEqual([{ id: PANE, title: 'Agents' }])
   expect(w.store.get('paneAutoOpenedFor')).toBe('s0')
+})
+
+test('pane hook: after a /clear the first spawn of the new session opens the pane by itself once more; a compaction does not', { plugins: [savvy, person] }, async ($, on) => {
+  const w = setup(on)
+  await start($)
+  await spawn($, 'fix the cache')
+  expect(w.opens.length).toBe(1)
+  await closeByHand($)
+  await $.classic.SessionStart({ source: 'compact' })
+  await spawn($, 'after the compaction')
+  expect(w.opens.length).toBe(1)
+  await $.classic.SessionStart({ source: 'clear' })
+  await spawn($, 'after the clear')
+  await spawn($, 'and again')
+  expect(w.opens.length).toBe(2)
+  expect(w.store.get('paneAutoOpenedFor')).toBe('s2')
 })
 
 // VS Code, mobile and the terminal with no desktop keep savvy-progress's pane: clawpit's would be empty there.

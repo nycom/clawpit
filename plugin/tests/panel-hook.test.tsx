@@ -444,3 +444,93 @@ test('wiring: caught errors are counted in the toggle\'s alt', async ($, on) => 
   expect(await caught()).toBe(before + 3)
   await ui.unmount()
 })
+
+type StatsW = { context: { turnsLeft: number | null } | null; turn: unknown; tests: unknown; session: Record<string, unknown> }
+const DONE = (turnId: string, o: Record<string, unknown> = {}) => ({ reason: 'answer', answer: '', durationMs: 2_000, isAborted: false, turnId, ...o })
+const TOKENS = { model: 'claude-opus-5-5', input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 5, cache_creation_input_tokens: 1 }
+const FRESH = { lastTurnUsd: null, turns: 0, tokens: 0, agentMs: 0 }
+
+test('wiring: a /clear or a /resume starts the readings over; a compaction, a start-up and a branch keep them', async ($, on) => {
+  const usage = { ...USAGE, cost: { usd: 1 } }
+  const w = setup(on, { usage, surfaces: ['desktop'] })
+  on('classic.SessionStart', () => ({}))
+  on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: '12 pass\n0 fail', stderr: '', interrupted: false } }) as never)
+  const stats = () => w.last('stats') as StatsW
+  await start($)
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  await $.tool.call({ tool: 'Bash', command: 'npm test' } as never)
+  usage.cost.usd = 3
+  await $.turn.complete(DONE('m', { usage: TOKENS }) as never)
+  expect(stats().session).toEqual({ costUsd: 3, lastTurnUsd: 2, turns: 1, tokens: 126, agentMs: 2_000, turnCosts: [2] })
+  expect(stats().tests).not.toBeNull()
+  // Kept: none of these runs a reset or a boot, so clawpit writes no atom.
+  const writes = w.mine()
+  const kept = await $.classic.SessionStart({ source: 'compact' })
+  await $.classic.SessionStart({ source: 'startup' })
+  await $.classic.SessionStart({ source: 'fork' })
+  expect(w.mine()).toBe(writes)
+  // A /clear: the engine's total starts over, and so do clawpit's readings.
+  usage.cost.usd = 0
+  expect(await $.classic.SessionStart({ source: 'clear' })).toEqual(kept)
+  expect(stats().session).toEqual({ costUsd: 0, ...FRESH })
+  expect(stats().turn).toBeNull()
+  expect(stats().tests).toBeNull()
+  expect(w.last('takeover')).toBe(true)
+  // The tests reading's minute tick and the idle wake are gone: nothing is written while idle.
+  const idle = w.mine()
+  await w.clock.advance(600_000)
+  expect(w.mine()).toBe(idle)
+  // A /resume: the cost is whatever the engine reads for the session bound now.
+  await $.turn.start({ text: 'go', turnId: 'n' } as never)
+  await $.turn.complete(DONE('n') as never)
+  expect(stats().session.turns).toBe(1)
+  usage.cost.usd = 7
+  await $.classic.SessionStart({ source: 'resume' })
+  expect(stats().session).toEqual({ costUsd: 7, ...FRESH })
+})
+
+test('wiring: the context history starts over on a /clear, not on a compaction', async ($, on) => {
+  const breakdown = { percentage: 30, totalTokens: 60_000, rawMaxTokens: 200_000, isAutoCompactEnabled: false, categories: [] }
+  const w = setup(on, { usage: { ...USAGE, context: { window: 200_000, percent: 30, breakdown } } })
+  on('classic.SessionStart', () => ({}))
+  on('session.measure', (_$, e) => ({ changed: e.changed }))
+  const turnsLeft = () => (w.last('stats') as StatsW).context?.turnsLeft
+  let n = 0
+  const turnAt = async (totalTokens: number) => {
+    breakdown.totalTokens = totalTokens
+    await $.session.measure({ changed: ['context'] } as never)
+    await $.turn.start({ text: 'go', turnId: `t${++n}` } as never)
+    await $.turn.complete(DONE(`t${n}`) as never)
+  }
+  await start($)
+  for (const t of [60_000, 70_000, 80_000]) await turnAt(t)
+  expect(turnsLeft()).toBe(12)
+  await $.classic.SessionStart({ source: 'compact' })
+  await turnAt(90_000)
+  expect(turnsLeft()).toBe(11)
+  await $.classic.SessionStart({ source: 'clear' })
+  expect(turnsLeft()).toBeNull()
+  await turnAt(100_000)
+  expect(turnsLeft()).toBeNull()
+})
+
+test('wiring: after a /clear the setup command is registered again and still answers, and no error is caught', async ($, on) => {
+  setup(on, { surfaces: ['desktop'] })
+  on('classic.SessionStart', () => ({}))
+  on('config.list', () => ({ value: [] }) as never)
+  on('ui.panes', () => ({ value: [] }) as never)
+  on('store.delete', () => ({ value: undefined }))
+  const registered: string[] = []
+  on('command.register', (_$, e) => { registered.push(e.name); return { value: { command: e.name } } })
+  await start($)
+  const ui = await band($)
+  const caught = async () => Number(/\. (\d+) errors? caught, first in /.exec((await image(ui, 'toggle'))?.alt ?? '')?.[1] ?? 0)
+  expect(await caught()).toBe(0)
+  expect(registered).toEqual(['clawpit-setup'])
+  await $.classic.SessionStart({ source: 'clear' })
+  expect(registered).toEqual(['clawpit-setup', 'clawpit-setup'])
+  expect((await $.command.run({ command: 'clawpit-setup', args: '' })).text).toBe('Saved 0 settings.')
+  await ui.redraw({ ...BAND } as never)
+  expect(await caught()).toBe(0)
+  await ui.unmount()
+})

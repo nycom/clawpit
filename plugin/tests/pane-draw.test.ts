@@ -382,7 +382,7 @@ test('pane: the empty state ranks its title over the hint', () => {
   expect(src(e)).toMatch(/class="fg" font-size="13"[^>]*>No agents yet</); expect(src(e)).toMatch(/class="muted" font-size="12"[^>]*>Agents you start show up here</)
 })
 
-const costList = (turnCosts: number[], turns: number) => {
+const costList = (turnCosts: (number | null)[], turns: number) => {
   const v = paneViewOf('costs')
   return find(paneTree({ ...v, session: { ...v.session, turns, turnCosts } }), 'costs')!
 }
@@ -405,6 +405,26 @@ test('pane: the cost list says how many turns it shows', () => {
   expect(src(list)).toMatch(/class="muted" font-size="12" font-weight="600">Last 20 turns</)
   expect(w.indexOf('44 turns')).toBeLessThan(w.indexOf('Last 20 turns')); expect(w.indexOf('Last 20 turns')).toBeLessThan(w.indexOf('turn 44'))
   expect(words(costList([0.42, 12.40], 10))).toContain('Last 2 turns'); expect(words(costList([0.42], 1))).toContain('Last 1 turn turn 1')
+})
+
+test('pane: the cost list keeps each cost on its own turn number when a turn has no reading', () => {
+  const list = costList([0.5, null, 0.25], 3), w = words(list)
+  expect(w).toBe('Session cost $267 · 3 turns Last 2 turns turn 3 $0.25 turn 1 $0.50')
+  expect(String(inner(list).alt)).toContain('turn 3 $0.25, turn 1 $0.50')
+  expect(String(inner(list).alt)).not.toContain('turn 2'); expect(src(list)).not.toMatch(/null|NaN/)
+  expect(inner(list).height).toBe(112)
+})
+
+test('pane: the cost list of 20 entries with one missing reading draws 19 rows and the right numbers', () => {
+  const costs: (number | null)[] = [...paneViewOf('costs').session.turnCosts!]; costs[18] = null
+  const list = costList(costs, 44), w = words(list)
+  expect(w).toContain('Last 19 turns turn 44 $2.46 turn 42 $0.85'); expect(w).not.toContain('turn 43'); expect(w).toContain('turn 25 $0.20'); expect(w).not.toContain('turn 24')
+  expect(inner(list).height).toBe(452)
+})
+
+test('pane: the cost list with no reading on any kept turn draws the empty state', () => {
+  const list = costList([null, null], 2)
+  expect(words(list)).toBe('Session cost $267 · 2 turns No turns yet'); expect(inner(list).height).toBe(70)
 })
 
 // The pane width the app gives, measured in the app.

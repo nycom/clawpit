@@ -111,6 +111,18 @@ export const register: Register = (on, options) => {
     return out
   })
 
+  // A /clear or a /resume swaps the conversation and fires no session.start: the readings start over as at a session start.
+  // A compaction, a start-up and a branch keep them. Not the conversation-swap event: /btw, /rewind and a plan swap raise that too.
+  on('classic.SessionStart', async ($, e, next) => {
+    const out = await next(e)
+    if (e.source === 'clear' || e.source === 'resume') {
+      reset()
+      booted = null
+      try { await boot($) } catch (err) { fault('session swap', err) }
+    }
+    return out
+  })
+
   on('tool.call', async ($, e, next) => {
     const out = await next(e)
     try {

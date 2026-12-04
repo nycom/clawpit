@@ -24,9 +24,9 @@ export const onComplete = (s: TurnState, e: { isMain: boolean; durationMs: numbe
   const last = delta(s, usd), costs = session.turnCosts ?? []
   return {
     ...s, turn: null, idleSince: at,
-    // shortcut: a turn with no cost reading adds no entry, so the pane's turn numbers drift if readings come and go; record nulls if that shows up.
+    // Every main turn adds one entry, null when it has no cost reading, so the entry k from the end is turn `turns - k`.
     session: { ...session, costUsd: usd, lastTurnUsd: last, turns: session.turns + 1, agentMs: session.agentMs + e.durationMs,
-      turnCosts: last === null ? costs : [...costs, last].slice(-TURN_COSTS) },
+      turnCosts: [...costs, last].slice(-TURN_COSTS) },
   }
 }
 
