@@ -549,3 +549,17 @@ test('setup command: pending answers are applied at the next boot, once, and onl
   expect(c.sets).toEqual([{ key: 'clawpit.animations', value: false }])
   expect(w.store.has('setupPending')).toBe(false)
 })
+
+test('wiring: a measure that names only figures the panel does not draw reads nothing', async ($, on) => {
+  let reads = 0
+  const w = setup(on, { usage: () => { reads += 1; return USAGE } })
+  await start($)
+  const before = { reads, stats: w.mine('stats').length }
+  await $.session.measure({ changed: ['promptCache'] } as never)
+  expect({ reads, stats: w.mine('stats').length }).toEqual(before)
+  for (const changed of [['context'], ['rateLimits'], ['cost', 'promptCache']]) {
+    const n = reads
+    await $.session.measure({ changed } as never)
+    expect(reads).toBe(n + 1)
+  }
+})

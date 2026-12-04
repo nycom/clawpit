@@ -57,6 +57,10 @@ const takeUsage = (u: { context: { percent?: number; breakdown?: CtxInput['break
   turn = onCost(turn, usdOf(u))
 }
 
+// The usage figures the panel draws. A measure that names only others (promptCache moves on nearly every request since
+// 2.1.333) reads nothing; one with no list reads everything.
+const DRAWN: readonly string[] = ['context', 'rateLimits', 'cost']
+
 const writeStats = async ($: EngineInterface) => { const v = statsOf(await $.clock.now(), null); await update($, stats, () => v) }
 
 // 1 Hz while a main turn runs; once a minute while a tests reading or a limit is shown (their ages, paces and reset
@@ -176,6 +180,7 @@ export const register: Register = (on, options) => {
 
   on('session.measure', async ($, e, next) => {
     const out = await next(e)
+    if (e.changed && !e.changed.some(k => DRAWN.includes(k))) return out
     try { await boot($); takeUsage(await $.session.usage({ breakdown: 'summary' })); await writeStats($); await retick($) } catch (err) { fault('session.measure', err) }
     return out
   })
