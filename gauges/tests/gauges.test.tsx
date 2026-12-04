@@ -256,3 +256,14 @@ test('gauges: a measure that names only figures the gauges do not draw reads not
     expect(w.reads()).toBe(n + 1)
   }
 })
+
+test('gauges: a session swap runs what is beneath first, while the old readings stand, and hands on its answer as it is', async ($, on) => {
+  const w = setup(on, { usage: QUIET })
+  const seen: [string, unknown][] = []
+  on('classic.SessionStart', (_$, e) => { seen.push([e.source, (w.last('stats') as StatsW).session.turns]); return { additionalContext: [`beneath ${e.source}`] } })
+  await start($)
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  await $.turn.complete(DONE('m') as never)
+  for (const source of ['compact', 'clear', 'resume'] as const) expect(await $.classic.SessionStart({ source })).toEqual({ additionalContext: [`beneath ${source}`] })
+  expect(seen).toEqual([['compact', 1], ['clear', 1], ['resume', 0]])
+})
