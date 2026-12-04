@@ -421,10 +421,14 @@ const ROWS = [
   row({ key: 'savvy-progress.showCost', label: 'Show cost', description: 'Show the cost?', kind: 'boolean', value: true }),
 ]
 // `said` answers each dialog in turn; a thrown one is a dismissed dialog.
-const config = (on: OnT, said: (string | Error)[], rows: unknown[] = ROWS, onSet?: (key: string) => void) => {
+const config = (on: OnT, said: (string | Error)[], rows: unknown[] | (() => unknown[]) = ROWS, onSet?: (key: string) => unknown) => {
   const asked: { question: string; options: string[]; header: string }[] = [], sets: { key: string; value: unknown }[] = []
   let n = 0
-  on('config.list', () => ({ value: rows }) as never)
+  on('config.list', () => ({ value: typeof rows === 'function' ? rows() : rows }) as never)
+  // The rest of boot answered, so a test sees only the errors it causes.
+  on('session.surfaces', () => ({ value: ['terminal'] }) as never)
+  on('ui.panes', () => ({ value: [] }) as never)
+  on('command.register', (_$, e) => ({ value: { command: e.name } }))
   on('tool.call', { tool: 'AskUserQuestion' } as never, ((_$: unknown, e: { questions: { question: string; header: string; options: { label: string }[] }[] }) => {
     const q = e.questions[0]
     asked.push({ question: q.question, header: q.header, options: q.options.map(o => o.label) })
@@ -432,7 +436,8 @@ const config = (on: OnT, said: (string | Error)[], rows: unknown[] = ROWS, onSet
     if (a instanceof Error) throw a
     return { result: { answers: { [q.question]: a } } }
   }) as never)
-  on('config.set', (_$, e) => { sets.push({ key: e.key, value: e.value }); onSet?.(e.key); return { value: e.value } })
+  // A string from onSet refuses the write with that reason.
+  on('config.set', (_$, e) => { sets.push({ key: e.key, value: e.value }); const deny = onSet?.(e.key); return typeof deny === 'string' ? { deny } : { value: e.value } })
   return { asked, sets }
 }
 const registered = (on: OnT) => { const names: { name: string; description: string }[] = []; on('command.register', (_$, e) => { names.push({ name: e.name, description: e.description }); return { value: { command: e.name } } }); return names }
@@ -492,11 +497,46 @@ test('setup command: Other text is ignored unless it equals an option; an unchan
   expect(out.text).toContain('Saved 1 setting.')
 })
 
-test('setup command: a CLI with no config list answers with the upgrade line and asks nothing', async ($, on) => {
+test('setup command: a config list failure shows the real error, asks nothing, and is counted', async ($, on) => {
   setup(on)
-  on('config.list', () => { throw new Error('no such call') })
+  let fail = false
+  // A throwing answer is skipped, so the engine rejects the call with an Error, as a failing list would.
+  const c = config(on, [], () => { if (fail) throw new Error('busy'); return ROWS })
   await start($)
-  expect((await setupRun($)).text).toBe('Setup needs a newer Claude Code; use /config.')
+  fail = true
+  expect((await setupRun($)).text).toBe('Setup could not read the settings: no implementation for config.list. Use /config.')
+  expect(c.asked).toHaveLength(0)
+  fail = false
+  expect((await setupRun($)).text).toBe('Saved 0 settings. 1 other setting is edited in /config. '
+    + '1 error caught since clawpit loaded, first in setup: config list: no implementation for config.list.')
+})
+
+test('setup command: a refused write is named with its reason and not counted as saved', async ($, on) => {
+  setup(on)
+  const c = config(on, ['both', 'Off', 'Off'], ROWS, key => key === 'savvy-progress.showCost' ? 'a managed setting owns it' : undefined)
+  await start($)
+  const out = await setupRun($)
+  expect(c.sets.map(s => s.key)).toEqual(['savvy-progress.sessionNeed', 'savvy-progress.showCost', 'clawpit.animations'])
+  expect(out.text).toMatch(/^Saved 2 settings\. Not saved: savvy-progress\.showCost \(a managed setting owns it\)\.( |$)/)
+})
+
+test('setup command: a write that throws is named and counted as a caught error', async ($, on) => {
+  setup(on)
+  config(on, ['both', 'On (current)', 'On (current)'], ROWS, () => { throw new Error('disk full') })
+  await start($)
+  expect((await setupRun($)).text).toBe('Saved 0 settings. Not saved: savvy-progress.sessionNeed (no implementation for config.set). 1 other setting is edited in /config. '
+    + '1 error caught since clawpit loaded, first in setup: savvy write: no implementation for config.set.')
+})
+
+test('setup command: the hooks\' caught errors are counted in the answer, and none says nothing', async ($, on) => {
+  let broken = false
+  setup(on, { usage: () => { if (broken) throw new Error('down'); return USAGE } })
+  config(on, ['ask'])
+  await start($)
+  expect((await setupRun($)).text).toBe('Saved 1 setting. 1 other setting is edited in /config.')
+  broken = true
+  await $.session.measure({ changed: ['context'] } as never)
+  expect((await setupRun($)).text).toMatch(/^Saved 0 settings\. 1 other setting is edited in \/config\. \d+ errors? caught since clawpit loaded, first in session\.measure: no implementation for session\.usage\.$/)
 })
 
 test('setup command: pending answers are applied at the next boot, once, and only where the row differs', async ($, on) => {

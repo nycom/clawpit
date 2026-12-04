@@ -17,7 +17,7 @@ import { contextOf, pushTurn, type CtxInput } from './track/context'
 import { codeOf } from './track/code'
 import { clip, oneLine } from './text'
 import { MOTION } from './tokens'
-import { OFFER_FROM, OFFER_NOTE, offersOf, questionsOf, writesOf, type Answer } from './setup'
+import { OFFER_FROM, OFFER_NOTE, listFailed, notSavedOf, offersOf, questionsOf, resultOf, writesOf, type Answer } from './setup'
 import { faultsOf } from './faults'
 
 // Wiring only: the atoms, the observers that feed the trackers, the render hooks, the Client presses, and `view`.
@@ -274,14 +274,22 @@ const setupUp = ($: EngineInterface) => (setupReg ??= $.command.register({
 
 // Writes clawpit's own keys one by one. Writing one reloads clawpit and may end the running handler, so what is left
 // is stored first and applied at the next boot.
-const writeOwn = async ($: EngineInterface, list: { key: string; value: ConfigValue }[]) => {
+const writeOwn = async ($: EngineInterface, list: { key: string; value: ConfigValue }[], notSaved: string[] = []) => {
   let saved = 0
-  for (const [i, w] of list.entries()) { 
+  for (const [i, w] of list.entries()) {
     await $.store.set('setupPending', list.slice(i + 1))
-    try { if (!(await $.config.set(w)).deny) saved += 1 } catch (err) { fault('setup: own write', err) }
+    if (await writeOne($, w, 'setup: own write', notSaved)) saved += 1
   }
   await $.store.delete('setupPending')
   return saved
+}
+
+// One setup write: true when saved. A refused or failed one is named with its reason in `notSaved`; a throw is also a caught error.
+const writeOne = async ($: EngineInterface, w: { key: string; value: ConfigValue }, site: string, notSaved: string[]) => {
+  let deny: unknown
+  try { ({ deny } = await $.config.set(w)) } catch (err) { fault(site, err); deny = err }
+  if (deny !== undefined) notSaved.push(notSavedOf(w.key, deny))
+  return deny === undefined
 }
 
 // Answers a reload cut short: only the ones whose row still differs are written, so the reload loop cannot start.
@@ -553,24 +561,24 @@ export const register: Register = (on, options) => {
 
   // `/clawpit-setup`: one engine dialog per boolean or choice row, no model call. Answers are written at the end.
   on('command.run', { command: 'clawpit-setup' }, async ($, e, next) => {
-    const newer = { text: 'Setup needs a newer Claude Code; use /config.' }
     let rows
-    try { rows = await $.config.list() } catch { return newer }
+    try { rows = await $.config.list() } catch (err) { unlessAbsent('setup: config list', err); return { text: listFailed(err) } }
     const { asks, skipped, more } = questionsOf(rows)
     const answers: Answer[] = []
     for (const q of asks) {
       let said: string
-      try { said = await $.ui.ask(q.question, { options: q.labels, header: q.header }) } catch (err) { if (err instanceof TypeError) return newer; break }   // a missing $.ui.ask throws a TypeError; a dismissed dialog rejects
+      try { said = await $.ui.ask(q.question, { options: q.labels, header: q.header }) } catch (err) { if (err instanceof TypeError) return { text: listFailed(err) }; break }   // a missing $.ui.ask throws a TypeError; a dismissed dialog rejects
       const i = q.labels.indexOf(said), v = i >= 0 ? q.values[i] : q.all.find(o => typeof o === 'string' && o === said)   // typed Other text counts when it is an option value
       if (v !== undefined) answers.push({ key: q.key, value: v, was: q.was })
     }
     const writes = writesOf(answers), own = writes.filter(w => w.key.startsWith('clawpit.'))
     let saved = 0
-    for (const w of writes.filter(x => !own.includes(x))) { try { if (!(await $.config.set(w)).deny) saved += 1 } catch (err) { fault('setup: savvy write', err) } }
+    const notSaved: string[] = []
+    for (const w of writes.filter(x => !own.includes(x))) if (await writeOne($, w, 'setup: savvy write', notSaved)) saved += 1
     // clawpit's own hooks do not see its own writes, so the offers are read again here.
     try { await readOffers($); await writeTick($) } catch (err) { fault('setup: offers', err) }
-    saved += await writeOwn($, own)
-    return { text: `Saved ${saved} ${saved === 1 ? 'setting' : 'settings'}.${skipped ? ` ${skipped} other ${skipped === 1 ? 'setting is' : 'settings are'} edited in /config.` : ''}${more.length ? ` More values for ${more.join(', ')} are in /config.` : ''}` }
+    saved += await writeOwn($, own, notSaved)
+    return { text: resultOf({ saved, notSaved, skipped, more, faults: caught.summary() }) }
   })
 
   // paneOpen follows the pane itself. clawpit never closes it: the desktop leaves an emptied tile as a tab no one can close.

@@ -1,6 +1,6 @@
 import { test, expect } from 'claude-code/testing'
 import type { ConfigRow } from 'claude-code'
-import { OFFER_FROM, offersOf } from '../hooks/setup'
+import { OFFER_FROM, listFailed, notSavedOf, offersOf, resultOf } from '../hooks/setup'
 
 const row = (o: Partial<ConfigRow> & { key: string }): ConfigRow => ({
   label: 'A setting', description: 'Turn this on?', kind: 'choice', value: 'unasked', options: ['unasked', 'off', 'on', 'more'],
@@ -84,4 +84,21 @@ test('setup: writesOf drops unchanged answers and puts savvy keys before clawpit
     { key: 'clawpit.a', value: 'x', was: 'y' }, { key: 'savvy-progress.b', value: 'x', was: 'x' },
     { key: 'savvy-progress.c', value: true, was: false }, { key: 'clawpit.d', value: 1, was: 2 }, { key: 'savvy-progress.e', value: 'q', was: 'unasked' },
   ])).toEqual([{ key: 'savvy-progress.c', value: true }, { key: 'savvy-progress.e', value: 'q' }, { key: 'clawpit.a', value: 'x' }, { key: 'clawpit.d', value: 1 }])
+})
+
+test('setup: only a TypeError from the config list reads as an older CLI; any other failure is shown, on one line', () => {
+  expect(listFailed(new TypeError("undefined is not an object (evaluating '$.config.list')"))).toBe('Setup needs a newer Claude Code; use /config.')
+  expect(listFailed(new Error('settings file is busy\nretry later'))).toBe('Setup could not read the settings: settings file is busy retry later. Use /config.')
+  expect(listFailed('nope')).toBe('Setup could not read the settings: nope. Use /config.')
+})
+
+test('setup: the answer names refused writes and the caught errors, and leaves out what is empty', () => {
+  const none = { saved: 0, notSaved: [], skipped: 0, more: [], faults: null }
+  expect(resultOf(none)).toBe('Saved 0 settings.')
+  expect(resultOf({ ...none, saved: 1, skipped: 1 })).toBe('Saved 1 setting. 1 other setting is edited in /config.')
+  expect(resultOf({ saved: 2, notSaved: [notSavedOf('a.b', 'locked'), notSavedOf('c.d', new Error('x\ny'))], skipped: 2, more: ['Mode'],
+    faults: { count: 1, site: 'session.measure', message: 'boom' } }))
+    .toBe('Saved 2 settings. Not saved: a.b (locked); c.d (x y). 2 other settings are edited in /config. More values for Mode are in /config. '
+      + '1 error caught since clawpit loaded, first in session.measure: boom.')
+  expect(resultOf({ ...none, faults: { count: 3, site: 's', message: 'm' } })).toBe('Saved 0 settings. 3 errors caught since clawpit loaded, first in s: m.')
 })
