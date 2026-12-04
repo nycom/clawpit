@@ -1,19 +1,25 @@
-import { test } from 'node:test'
+import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, chmodSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, chmodSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 // A dry run of the release job: a throwaway repo, a local bare "origin" and a fake gh that only logs.
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', '.github/scripts/versions.sh')
+// No global or system git config (signing, hooks, templates) and no inherited repo location: the run sees only its own repo.
+const ENV = Object.fromEntries(Object.entries({ ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' })
+  .filter(([k]) => !['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE'].includes(k)))
+const dirs = []
+after(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }) })
 
 const setup = ({ released = false } = {}) => {
   const dir = mkdtempSync(join(tmpdir(), 'versions-')), work = join(dir, 'work'), bin = join(dir, 'bin')
-  const git = (...a) => execFileSync('git', a, { cwd: work, encoding: 'utf8' }).trim()
-  execFileSync('git', ['init', '-q', '--bare', join(dir, 'origin.git')])
-  execFileSync('git', ['init', '-q', '-b', 'main', work])
+  dirs.push(dir)
+  const git = (...a) => execFileSync('git', a, { cwd: work, encoding: 'utf8', env: ENV }).trim()
+  execFileSync('git', ['init', '-q', '--bare', join(dir, 'origin.git')], { env: ENV })
+  execFileSync('git', ['init', '-q', '-b', 'main', work], { env: ENV })
   git('remote', 'add', 'origin', join(dir, 'origin.git'))
   git('config', 'user.name', 'test'); git('config', 'user.email', '')
   const bump = v => {
@@ -29,9 +35,9 @@ const setup = ({ released = false } = {}) => {
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$*" >> "${join(dir, 'gh.log')}"\n[ "$1 $2" = "release view" ] && exit ${released ? 0 : 1}\nexit 0\n`)
   chmodSync(join(bin, 'gh'), 0o755)
   const release = () => execFileSync('bash', [SCRIPT, 'release'], {
-    cwd: work, encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r' },
+    cwd: work, encoding: 'utf8', env: { ...ENV, PATH: `${bin}:${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r' },
   })
-  const remote = () => execFileSync('git', ['ls-remote', '--tags', 'origin'], { cwd: work, encoding: 'utf8' })
+  const remote = () => execFileSync('git', ['ls-remote', '--tags', 'origin'], { cwd: work, encoding: 'utf8', env: ENV })
     .trim().split('\n').filter(Boolean).map(l => l.split('\t')).reduce((m, [sha, ref]) => ({ ...m, [ref.replace('refs/tags/', '')]: sha }), {})
   const gh = () => { try { return readFileSync(join(dir, 'gh.log'), 'utf8') } catch { return '' } }
   return { git, bump, release, remote, gh }
@@ -80,4 +86,14 @@ test('release: the notes start from the last -v tag, never a --v or beta tag', (
   assert.match(r.gh(), /release create clawpit-v0\.2\.0 .*--notes-start-tag clawpit-v0\.1\.0$/m)
   assert.match(r.gh(), /release create clawpit-gauges-v0\.2\.0 .*--notes-start-tag clawpit-gauges-v0\.1\.0$/m)
   assert.ok(r.remote()['beta-pr9-r1.1'], 'beta tags untouched')
+})
+
+test('release: a -v tag whose release was never made gets its release and its --v tag', () => {
+  const r = setup()
+  r.bump('0.2.0')
+  const at = r.git('rev-parse', 'HEAD')
+  r.git('tag', 'clawpit-v0.2.0'); r.git('push', '-q', 'origin', '--tags')
+  r.release()
+  assert.equal(r.remote()['clawpit--v0.2.0'], at)
+  assert.match(r.gh(), /release create clawpit-v0\.2\.0 /)
 })
