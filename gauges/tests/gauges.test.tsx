@@ -197,7 +197,7 @@ test('gauges: a /clear or a /resume starts the readings over; a compaction, a st
   await $.tool.call({ tool: 'Bash', command: 'npm test' } as never)
   w.setUsage({ ...QUIET, cost: { usd: 5 } })
   await $.turn.complete(DONE('m', { usage: { model: 'claude-opus-5-5', input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 5, cache_creation_input_tokens: 1 } }) as never)
-  expect(stats().session).toEqual({ costUsd: 5, lastTurnUsd: 2, turns: 1, tokens: 126, agentMs: 3_000, turnCosts: [2] })
+  expect(stats().session).toEqual({ costUsd: 5, lastTurnUsd: 2, turns: 1, tokens: 121, agentMs: 3_000, turnCosts: [2] })
   expect(stats().tests).not.toBeNull()
   const writes = w.count()
   const kept = await $.classic.SessionStart({ source: 'compact' })

@@ -11,7 +11,7 @@ import { emptyFacts, isEdit, linesOf, onThink, onTool } from './track/activity'
 import { diff, type Logs } from './track/steplog'
 import { parseTests } from './track/tests'
 import { STAGES, estimate, keysOf, record, usually, type History } from './track/eta'
-import { emptyTurn, IDLE_ARM_MS, isArmed, onComplete, onCost, onLines, onStart } from './track/turn'
+import { emptyTurn, IDLE_ARM_MS, isArmed, onComplete, onCost, onLines, onStart, tokensOf } from './track/turn'
 import { paceOf } from './track/pace'
 import { contextOf, pushTurn, type CtxInput } from './track/context'
 import { codeOf } from './track/code'
@@ -438,8 +438,7 @@ export const register: Register = (on, options) => {
     try {
       await boot($)
       const at = await $.clock.now()
-      const u = e.usage
-      const tokens = u ? u.input_tokens + u.output_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens : 0
+      const tokens = tokensOf(e.usage)
       if (e.agentId === undefined) {
         let usd = turn.session.costUsd
         try { usd = usdOf(await $.session.usage()) } catch (err) { fault('turn.complete: usage', err) }

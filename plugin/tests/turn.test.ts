@@ -1,5 +1,5 @@
 import { test, expect } from 'claude-code/testing'
-import { emptyTurn, isArmed, onComplete, onCost, onLines, onStart } from '../hooks/track/turn'
+import { emptyTurn, isArmed, onComplete, onCost, onLines, onStart, tokensOf } from '../hooks/track/turn'
 
 // The harness has no toBeCloseTo, so closeness is checked against the same tolerance by hand.
 const near = (a: number | null | undefined, b: number) => expect(Math.abs((a ?? NaN) - b)).toBeLessThan(1e-5)
@@ -44,4 +44,10 @@ test('turn: turnCosts stays capped at 20 when turns have no reading', () => {
   let s = emptyTurn()
   for (let i = 0; i < 21; i++) s = onComplete(onStart(s, i * 10, null), { isMain: true, durationMs: 1, tokens: 0 }, i * 10 + 5, null)
   expect(s.session.turnCosts!.length).toBe(20); expect(s.session.turnCosts!.every(c => c === null)).toBe(true); expect(s.session.turns).toBe(21)
+})
+
+test('turn: a turn\'s tokens are input, output and cache writes; cache reads and a missing usage add nothing', () => {
+  expect(tokensOf({ input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 5_000, cache_creation_input_tokens: 1 })).toBe(121)
+  expect(tokensOf(undefined)).toBe(0)
+  expect(tokensOf({ input_tokens: 1 } as never)).toBe(1)
 })

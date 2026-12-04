@@ -7,7 +7,7 @@ import { panelTree, type PanelView } from './panel/draw'
 import type { El } from './draw'
 import { isEdit, linesOf } from './track/activity'
 import { parseTests } from './track/tests'
-import { emptyTurn, onComplete, onCost, onLines, onStart } from './track/turn'
+import { emptyTurn, onComplete, onCost, onLines, onStart, tokensOf } from './track/turn'
 import { paceOf } from './track/pace'
 import { contextOf, pushTurn, type CtxInput } from './track/context'
 import { codeOf } from './track/code'
@@ -164,8 +164,8 @@ export const register: Register = (on, options) => {
     const out = await next(e)
     try {
       await boot($)
-      const at = await $.clock.now(), u = e.usage
-      const tokens = u ? u.input_tokens + u.output_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens : 0
+      const at = await $.clock.now()
+      const tokens = tokensOf(e.usage)
       if (e.agentId === undefined) {
         let usd = turn.session.costUsd
         try { usd = usdOf(await $.session.usage()) } catch (err) { fault('turn.complete: usage', err) }

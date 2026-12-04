@@ -7,6 +7,11 @@ export const TURN_COSTS = 20
 export const emptyTurn = (): TurnState =>
   ({ turn: null, cost0: null, session: { costUsd: null, lastTurnUsd: null, turns: 0, tokens: 0, agentMs: 0 }, idleSince: null })
 
+// A turn's tokens on savvy-progress's basis: input, output and cache writes. A cache read is the same context read
+// again on every request, so adding it would count the context once per step.
+export const tokensOf = (u: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } | undefined) =>
+  u ? (u.input_tokens || 0) + (u.output_tokens || 0) + (u.cache_creation_input_tokens || 0) : 0
+
 const delta = (s: TurnState, usd: number | null) => (usd === null || s.cost0 === null ? null : usd - s.cost0)
 
 export const onStart = (s: TurnState, at: number, usd: number | null): TurnState =>

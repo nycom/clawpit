@@ -461,7 +461,7 @@ test('wiring: a /clear or a /resume starts the readings over; a compaction, a st
   await $.tool.call({ tool: 'Bash', command: 'npm test' } as never)
   usage.cost.usd = 3
   await $.turn.complete(DONE('m', { usage: TOKENS }) as never)
-  expect(stats().session).toEqual({ costUsd: 3, lastTurnUsd: 2, turns: 1, tokens: 126, agentMs: 2_000, turnCosts: [2] })
+  expect(stats().session).toEqual({ costUsd: 3, lastTurnUsd: 2, turns: 1, tokens: 121, agentMs: 2_000, turnCosts: [2] })
   expect(stats().tests).not.toBeNull()
   // Kept: none of these runs a reset or a boot, so clawpit writes no atom.
   const writes = w.mine()
