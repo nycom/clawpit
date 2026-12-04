@@ -103,6 +103,29 @@ test('type baseline: under another Claude Code the differences show and gate not
   })
 })
 
+test('type baseline: TYPE_BASELINE_STRICT=1 fails under another Claude Code', () => {
+  inScratch(baseline, (_, d) => {
+    writeFileSync(join(d, 'version.txt'), '2.1.400')
+    const r = spawnSync('bash', ['scripts/type-baseline.sh', 'check', 'plugin'], {
+      cwd: d, env: { ...process.env, TYPE_BASELINE_STRICT: '1', PATH: `${join(d, 'bin')}:${process.env.PATH}` }, encoding: 'utf8' })
+    assert.equal(r.status, 1, r.stdout)
+    assert.match(r.stdout, /is for Claude Code 2\.1\.330, this is 2\.1\.400/)
+  })
+})
+
+test('type baseline: a list with no header gates nothing, and fails under TYPE_BASELINE_STRICT=1', () => {
+  inScratch(baseline, (_, d) => {
+    const list = join(d, 'scripts/type-baseline/plugin.txt')
+    writeFileSync(list, readFileSync(list, 'utf8').split('\n').slice(1).join('\n'))
+    const strict = env => spawnSync('bash', ['scripts/type-baseline.sh', 'check', 'plugin'], {
+      cwd: d, env: { ...process.env, ...env, PATH: `${join(d, 'bin')}:${process.env.PATH}` }, encoding: 'utf8' })
+    assert.equal(strict({}).status, 0)
+    const r = strict({ TYPE_BASELINE_STRICT: '1' })
+    assert.equal(r.status, 1, r.stdout)
+    assert.match(r.stdout, /is for Claude Code unknown/)
+  })
+})
+
 test('type baseline: validate output with no file lines fails, as it checked nothing', () => {
   inScratch(baseline, (_, d) => {
     writeFileSync(join(d, 'validate.txt'), 'all good\n')

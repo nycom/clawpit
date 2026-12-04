@@ -5,7 +5,8 @@
 #   check <dir>  fails on any error not in the list, and on any listed error that is gone (regenerate the list then)
 #   write <dir>  rewrites the list from what validate prints now
 # The messages quote the engine's own types, which change between releases, so a list holds for the Claude Code it was
-# written with (its first line, the pin in ci.yml). Under another version check shows the differences and passes.
+# written with (its first line, the pin in ci.yml). Under another version, or with no header, check shows the differences
+# and passes, unless TYPE_BASELINE_STRICT=1 (CI sets it), which fails then.
 # Limit: one fix and one new error with the same message in the same file cancel out.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -37,9 +38,11 @@ want=$(sed -n '1s/^# claude //p' "$list")
 added=$(LC_ALL=C comm -13 <(grep -v '^#' "$list" || true) <(printf '%s\n' "$now" | grep . || true))
 gone=$(LC_ALL=C comm -23 <(grep -v '^#' "$list" || true) <(printf '%s\n' "$now" | grep . || true))
 if [[ $cli != "$want" ]]; then
-  echo; echo "type-baseline: $list is for Claude Code ${want:-unknown}, this is $cli; the differences below gate nothing"
+  strict=${TYPE_BASELINE_STRICT:-}
+  echo; echo "type-baseline: $list is for Claude Code ${want:-unknown}, this is $cli; the differences below gate nothing${strict:+, but TYPE_BASELINE_STRICT is set, so this fails}"
   [[ -z $added ]] || { echo "only under $cli:"; echo "$added"; }
   [[ -z $gone ]] || { echo "only under ${want:-unknown}:"; echo "$gone"; }
+  [[ -z $strict ]] || exit 1
   exit 0
 fi
 if [[ -n $added ]]; then echo; echo "type-baseline: new type errors in $dir/ (fix them; the list only shrinks):"; echo "$added"; fi
