@@ -12,6 +12,7 @@ const KEPT_LET = {
   mem: 'the per-conversation object itself',
   booted: 'set by boot; reset() clears it, so the next hook boots again',
   gen: 'counts resets, so it must outlive them',
+  started: 'per load, not per conversation: whether this load has had its session.start; register clears it',
   benchOn: 'a setting, read at each load',
   animations: 'a setting, read at each load',
   answering: 'held only while one offer answer runs',

@@ -102,6 +102,7 @@ let mem = fresh()
 // Outside the object: boot sets `booted` and a reset clears it, `gen` counts resets, register sets the two settings.
 let booted: Promise<void> | null = null
 let gen = 0                                     // counts resets: a restore read across one is dropped
+let started = false                             // this load has had a session.start: a reload delivers one to the new load too
 let benchOn = false                             // the `bench` setting, read at each load: /clawpit-bench is registered
 let animations = true                           // the `animations` setting, read at each load: off draws nothing that moves
 
@@ -277,7 +278,7 @@ const stopOne = async ($: EngineInterface, h: string) => {
   await writeTick($)
 }
 
-// Once per plugin load: a reload inside a running session fires no session.start, so the first observer runs it there.
+// Once per plugin load: a reload's session.start can come after other observers, so the first observer runs it there.
 const boot = ($: EngineInterface) => (booted ??= (async () => {
   try { if (takesOver(await $.session.surfaces())) await takeOver($) } catch (err) { unlessAbsent('boot: surfaces', err) }
   try { await loadStore($) } catch (err) { fault('boot: store', err) }
@@ -304,7 +305,7 @@ const boot = ($: EngineInterface) => (booted ??= (async () => {
 })())
 
 // Once per load and session, only with the `bench` setting on. The panel's render calls it too: after /reload-plugins
-// no session.start runs, and the panel redraws before any observer does.
+// the panel can redraw before any observer runs.
 const benchUp = ($: EngineInterface) => benchOn ? (mem.benchReg ??= $.command.register({
   name: 'clawpit-bench', description: 'Draws n walking crabs in the Agents pane, past the loop budget; 0 restores it.', argumentHint: '<n> [eased]',
 }).catch(err => fault('bench register', err))) : undefined
@@ -381,12 +382,18 @@ export const register: Register = (on, options) => {
   caught = faultsOf('clawpit')
   savvyContract = contractReader()
   mem.restore = true
+  started = false
   benchOn = options.bench === true
   animations = options.animations !== false
+  // A reload delivers session.start to the new load as well, in the same session: the first one of a load leaves the
+  // kept readings for boot to weigh (same session, no prompt since), a later one starts a conversation and drops them.
   on('session.start', async ($, e, next) => {
     const out = await next(e)
+    const first = !started
+    started = true
     reset()
-    await clearReadings($)
+    if (first) mem.restore = true
+    else await clearReadings($)
     if (takesOver([e.surface])) await takeOver($)
     await boot($)
     return out
