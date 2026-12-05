@@ -1,5 +1,6 @@
 import { test, expect, mock } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
+import { fresh, memory, register, reset } from '../hooks/register'
 
 type $T = Parameters<TestBody>[0]
 type OnT = Parameters<TestBody>[1]
@@ -720,3 +721,50 @@ test('wiring: savvy agents that are not a list read as none at boot, and the tic
   await w.clock.advance(10_000)
   expect(w.mine('tick').length).toBe(idle)
 })
+
+// A reset replaces every per-conversation field and cancels both timers: each field gets a value of its own that fresh()
+// never gives, and none may outlive the reset, or it leaks one conversation into the next. Called directly, so boot,
+// which rewrites some fields at once, cannot hide a leak.
+const markAll = () => {
+  const marks = new Map<string, unknown>(), cancelled: string[] = []
+  for (const key of Object.keys(fresh())) {
+    const mark = key === 'ticker' || key === 'wake' ? { cancel: () => { cancelled.push(key) } } : { left: key }
+    marks.set(key, mark)
+    Object.assign(memory(), { [key]: mark })
+  }
+  return { marks, cancelled }
+}
+test('wiring: a reset replaces every per-conversation field and cancels both timers', () => {
+  const was = memory(), { marks, cancelled } = markAll()
+  reset()
+  expect(memory()).not.toBe(was)
+  expect(Object.keys(memory())).toEqual(Object.keys(fresh()))
+  expect(Object.entries(memory()).filter(([k, v]) => v === marks.get(k)).map(([k]) => k)).toEqual([])
+  expect(cancelled.sort()).toEqual(['ticker', 'wake'])
+})
+
+// Each conversation start runs that reset: the object is replaced and both timers cancelled.
+const resets: [string, ($: $T) => Promise<unknown>][] = [
+  ['session.start', $ => start($)],
+  ['/clear', $ => $.classic.SessionStart({ source: 'clear' } as never)],
+  ['/resume', $ => $.classic.SessionStart({ source: 'resume' } as never)],
+]
+for (const [name, fire] of resets)
+  test(`wiring: ${name} resets the per-conversation memory`, async ($, on) => {
+    // The harness loads its own copy of register.tsx; memory() reads this file's copy, so that copy is wired here. The
+    // host refuses most of its $ calls (this test file makes none), which its hooks catch; a reset needs none of them.
+    mock.clock(on, { now: T0 })
+    // Wired at the bottom, this copy's next(e) has nothing beneath it: the engine's answer is given for the two it hands on.
+    const beneath: Record<string, unknown> = { 'session.start': { cwd: '/' }, 'classic.SessionStart': {} }
+    const wire = (event: string, ...rest: unknown[]) => {
+      const handler = rest.pop() as ($: unknown, e: unknown, next: unknown) => unknown
+      const answer = beneath[event]
+      return (on as (...a: unknown[]) => unknown)(event, ...rest, answer === undefined ? handler : ($: unknown, e: unknown) => handler($, e, async () => answer))
+    }
+    register(wire as never, {} as never)
+    await start($)
+    const was = memory(), { cancelled } = markAll()
+    await fire($)
+    expect(memory()).not.toBe(was)
+    expect(cancelled.sort()).toEqual(['ticker', 'wake'])
+  })
