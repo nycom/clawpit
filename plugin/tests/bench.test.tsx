@@ -79,7 +79,7 @@ test('bench: eased swaps the walk for an eased loop of the same size', ON, async
   }
 })
 
-test('bench: after /reload-plugins, with no session.start, the panel\'s first draw registers the command', ON, async ($, on) => {
+test('bench: after /reload-plugins, before any session.start, the panel\'s first draw registers the command', ON, async ($, on) => {
   const { registered } = setup(on)
   const ui = await $.ui.mount({ plugin: 'clawpit', surface: 'desktop', component: 'AbovePrompt', props: { bodyColumns: 120, hasSurvey: false, maxRows: 5 } as never })
   await ui.unmount()

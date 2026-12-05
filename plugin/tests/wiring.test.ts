@@ -644,9 +644,36 @@ for (const source of ['clear', 'resume'] as const)
 
 test('wiring: a new session clears the kept readings', async ($, on) => {
   const w = setup(on)
-  keep(on, w)
+  keep(on, w, { ...KEPT, session: 's0' })   // the last conversation's: a new one has its own id
   await start($)
   expect(w.last('readings')).toEqual(FRESH)
+})
+
+// A reload delivers session.start to the new load too, with the same session id and no prompt row of its own.
+test('wiring: the session.start a reload delivers takes the readings back', async ($, on) => {
+  const w = setup(on)
+  keep(on, w, KEPT, [{ id: 'w1', type: 'implementer', description: 'fix the cache', model: 'claude-opus-5-5', status: 'running',
+    startedAt: T0 - 9000, contextTokens: 0, contextMax: 200_000, costUsd: 0 }])
+  await start($)
+  const s = w.last('stats') as { tests: unknown; session: { turns: number } }
+  expect([s.session.turns, s.tests]).toEqual([3, KEPT.tests])
+  expect((w.last('readings') as R).logs).toEqual({ w1: [LOG] })
+})
+
+test('wiring: a later session.start in the same load still clears the readings', async ($, on) => {
+  const w = setup(on)
+  keep(on, w)
+  await start($)
+  await start($)
+  expect(w.last('readings')).toEqual(FRESH)
+})
+
+test('wiring: a reload\'s session.start after a prompt clawpit did not see drops the kept readings', async ($, on) => {
+  const w = setup(on)
+  keep(on, w)
+  w.prompts.n = 4
+  await start($)
+  expect(w.last('readings')).toMatchObject({ turns: 4, turn: { session: { turns: 0 } }, tests: null })
 })
 
 test('wiring: kept readings of another shape are not taken', async ($, on) => {
@@ -701,6 +728,14 @@ test('wiring: kept readings are not taken back when the session had prompts sinc
   await $.turn.start({ text: 'go', turnId: 'm' } as never)
   expect((w.last('stats') as { session: { turns: number } }).session.turns).toBe(0)
   expect((w.last('stats') as { tests: unknown }).tests).toBeNull()
+})
+
+test('wiring: kept readings are not taken back when the session had one prompt since they were written', async ($, on) => {
+  const w = setup(on)
+  keep(on, w)
+  w.prompts.n = 4
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  expect((w.last('stats') as { session: { turns: number } }).session.turns).toBe(0)
 })
 
 test('wiring: a reload hours after the last turn, with no prompt since, still takes the readings back', async ($, on) => {

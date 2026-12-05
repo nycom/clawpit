@@ -26,6 +26,7 @@ const text = (x: number, y: number, cls: string, size: number, s: string, o: { w
   `<text x="${n(x)}" y="${n(y)}" class="${cls}" font-size="${size}"${o.weight ? ` font-weight="${o.weight}"` : ''}${o.anchor ? ` text-anchor="${o.anchor}"` : ''}${o.family ? ` font-family="${o.family}"` : ''}>${xml(s)}</text>`
 const runsWidth = (rs: Run[], size: number) => rs.reduce((w, [s, , wt]) => w + textWidth(s, size, wt ?? 400), 0)
 const MIN_CUT = 8   // a cut fragment shorter than this reads as noise, so it is dropped
+const FEW_CHARS = 5   // what an alert row's why, a failed helper's reason or an ended title may give up to a model's full name
 const short = (cut: string) => cut.endsWith('…') && [...cut.slice(0, -1).trim()].length < MIN_CUT
 // The shared cuts, minus any fragment under MIN_CUT: a bare "…" is never drawn, the alt keeps the words.
 const fit = (s: string, w: number, size: number, wt?: Weight) => { const cut = fitText(s, w, size, wt); return cut !== s && short(cut) ? '' : cut }
@@ -69,6 +70,9 @@ const blocks = (x: number, y: number, done: number, total: number, tone: Role | 
   const k = blockCount(total), d = total > 0 ? Math.round((Math.min(done, total) * k) / total) : 0
   return k ? `<g transform="translate(${n(x - blocksWidth(total))} ${y})">${stepBlocks(d, k, tone)}</g>` : ''
 }
+// The done flag's wave is a one-shot the desktop replays whenever it redraws the image, so it waves only in the
+// flagMs after the run ends and is drawn still from then on.
+const flagStill = (a: CrewAgent, now: number, still: boolean) => still || a.endedAt === undefined || now - a.endedAt >= MOTION.flagMs
 const elapsed = (a: CrewAgent, now: number) => fmtClock((a.endedAt ?? now) - a.startedAt)
 const waiting = (a: CrewAgent, now: number) => minutes(now - (a.waitingSince ?? a.startedAt))
 const reading = (a: CrewAgent, now: number): Run[] =>
@@ -80,7 +84,23 @@ const effortOf = (a: CrewAgent) => clean(a.effort, 12)
 // A `[1m]` id's window, unless the run reports a smaller one (a 400k window reads "400k", not "1M").
 const windowOf = (a: CrewAgent) => { const w = modelLabel(a.model).window, max = a.contextMax ?? 0; return w && max > 0 && max < 1e6 ? `${Math.round(max / 1000)}k` : w }
 const modelW = (a: CrewAgent) => textWidth(modelLabel(a.model).short, MODEL_PX)
-const modelText = (a: CrewAgent, room: number) => { const m = modelLabel(a.model); return textWidth(m.name, MODEL_PX) <= room ? m.name : m.short }
+// The name's width where the full column holds it, else the one word's: a name no column shows never moves the edge.
+const modelFullW = (a: CrewAgent) => { const w = textWidth(modelLabel(a.model).name, MODEL_PX); return w + READ_GAP <= READ ? w : modelW(a) }
+// One pane names a model one way: where any row cannot hold the name, every row of the pane reads its one word. A draw
+// gathers the names some row could not hold (`missed`) and the names it drew whole; `short` holds the names to draw as one word.
+type Names = { short: ReadonlySet<string>; missed: Set<string>; whole: Set<string> }
+const namesOf = (short: ReadonlySet<string> = new Set()): Names => ({ short, missed: new Set(), whole: new Set() })
+const modelText = (a: CrewAgent, room: number, names: Names) => {
+  const m = modelLabel(a.model)
+  if (textWidth(m.name, MODEL_PX) > room) { names.missed.add(m.name); return m.short }
+  if (names.short.has(m.name)) return m.short
+  names.whole.add(m.name)
+  return m.name
+}
+// The model's room in a row: its column, or, where the model's own line holds no words (only a role tag, or nothing),
+// all of that line right of `lineEnd`, less the gap a text keeps before the column. So a row with no activity or a
+// one-line why never makes the name one word. Beside words the column holds: the measure runs short of bold glyphs.
+const modelRoom = (col: number, rx: number, lineEnd: number | null) => Math.max(col - READ_GAP, lineEnd === null ? 0 : rx - lineEnd - GAP - READ_GAP)
 const modelLine = (x: number, y: number, s: string) => (s ? text(x, y, 'muted', MODEL_PX, s, { anchor: 'end' }) : '')
 const modelAlt = (a: CrewAgent) => {
   const m = modelLabel(a.model), e = effortOf(a), w = windowOf(a)
@@ -92,8 +112,8 @@ const activityLine = (a: CrewAgent, now: number, rs: Run[], maxW: number, size: 
   return { tip, cut: runsWidth(rs, size) > maxW || textOf(activityRuns(a, now)) !== tip }
 }
 
-// Where the reading column starts. Running rows and plain helpers share one edge per pane: the widest reading in view plus
-// READ_GAP, 88 at most. Where a title would cut under MIN_CUT there, the edge pulls in to keep MIN_CUT of it, down to the
+// Where the reading column starts. Running rows and plain helpers share one edge per pane: the widest reading or model name
+// in view plus READ_GAP, 88 at most. Where a title would cut under MIN_CUT there, the edge pulls in to keep MIN_CUT of it, down to the
 // widest number-only reading ("~1m", "0:30") or model word; readings that no longer fit read only their number. Moving the edge with the
 // width, never jumping, keeps every title growing as the pane widens. A title that still will not fit runs over its reading.
 const rowRoom = (W: number, read: number) => W - CRAB - 3 * GAP - read - CHEV - PAD
@@ -111,9 +131,10 @@ const plainOf = (i: PaneItem, W: number): Plain | null =>
 const readEdge = (items: PaneItem[], W: number, now: number): number => {
   const plain = items.flatMap(i => plainOf(i, W) ?? [])
   if (!plain.length) return READ
-  const widest = (of: (a: CrewAgent, now: number) => Run[]) => Math.min(READ, Math.max(...plain.map(p => Math.max(p.dots, runsWidth(of(p.a, now), p.size), modelW(p.a)))) + READ_GAP)
+  const widest = (of: (a: CrewAgent, now: number) => Run[], model: (a: CrewAgent) => number) =>
+    Math.min(READ, Math.max(...plain.map(p => Math.max(p.dots, runsWidth(of(p.a, now), p.size), model(p.a)))) + READ_GAP)
   const keep = Math.min(...plain.map(p => p.room(0) - keepWidth(clean(p.a.title, 60), p.size)))
-  return Math.min(widest(reading), Math.max(widest(shortReading), keep))
+  return Math.min(widest(reading, modelFullW), Math.max(widest(shortReading, modelW), keep))
 }
 // A plain row at the shared edge: its title's room and the reading it shows (none when the title runs over it).
 const plainRead = (a: CrewAgent, now: number, size: 12 | 13, room: (read: number) => number, edge: number) => {
@@ -151,22 +172,31 @@ const activityRuns = (a: CrewAgent, now: number, full = false): [...Run[], Run] 
 const head = (crew: Crew, W: number, cost: boolean): El => {
   // An ended run that failed is counted failed with the held ones, never done.
   const title = clean(crew.title, 60), c = { ...crew.counts, need: alertsOf(crew).need, failed: crew.counts.failed + crew.ended.filter(a => a.prop === 'fail').length }
+  // Items are whole: a count with its word, the cost, the time left. A line never cuts one.
   const part = (count: number, label: string, cls: string): Run[] => [[String(count), cls, 600], [` ${label}`, cls]]
-  const counts: Run[] = [
-    ...(c.need ? [...part(c.need, 'needs you', 'er'), [' · ', 'muted'] as Run] : []),
-    ...(c.failed ? [...part(c.failed, 'failed', 'er'), [' · ', 'muted'] as Run] : []),
-    ...part(c.running, 'running', 'fg'), [' · ', 'muted'], ...part(c.done, 'done', 'fg'),
-  ]
-  const tail: Run[] = [...(cost ? [[` · ${fmtCost(crew.costUsd)}`, 'muted'] as Run] : []), ...(crew.leftMin == null ? [] : [[` · ${fmtLeft(crew.leftMin)}`, 'muted'] as Run])]
+  const countItems: Run[][] = [...(c.need ? [part(c.need, 'needs you', 'er')] : []), ...(c.failed ? [part(c.failed, 'failed', 'er')] : []),
+    part(c.running, 'running', 'fg'), part(c.done, 'done', 'fg')]
+  const costItem: Run[] = [[fmtCost(crew.costUsd), 'muted']]
+  const tailItems: Run[][] = [...(cost ? [costItem] : []), ...(crew.leftMin == null ? [] : [[[fmtLeft(crew.leftMin), 'muted'] as Run]])]
+  const join = (items: Run[][]): Run[] => items.flatMap((it, i) => (i ? [[' · ', 'muted'] as Run, ...it] : it))
+  const fits = (items: Run[][]) => runsWidth(join(items), 12) <= W
+  // The longest run of leading items that fits, at least the first.
+  const lead = (items: Run[][]) => { let k = 1; while (k < items.length && fits(items.slice(0, k + 1))) k++; return items.slice(0, k) }
+  const counts = join(countItems), tail: Run[] = tailItems.flatMap(it => [[' · ', 'muted'] as Run, ...it])
   const segs: Seg[] = [
     ...crew.ended.map((a): Seg => ({ state: a.prop === 'fail' ? 'failed' : 'done', fill: 1 })),
     // A waiting helper needs you, so it gets a segment next to the top-level ones that do.
     ...[...crew.agents.filter(a => a.state === 'need'), ...crew.agents.flatMap(helpersOf).filter(h => h.state === 'need'), ...crew.agents.filter(a => a.state !== 'need')]
       .map((a): Seg => ({ state: a.state === 'need' ? 'need' : a.state === 'failed' ? 'failed' : 'live', role: a.role, fill: Math.max(0.08, a.stepTotal ? a.stepDone / a.stepTotal : 0) })),
   ]
-  // A narrow pane puts the cost and the time left on a second line.
-  const oneRow = !tail.length || runsWidth([...counts, ...tail], 12) <= W
-  const sum = oneRow ? runs(0, 52, 12, [...counts, ...tail], W) : runs(0, 52, 12, counts, W) + runs(0, 68, 12, tail.map(([s, k]): Run => [s.replace(/^ · /, ''), k]).flatMap((r, i) => (i ? [[' · ', 'muted'] as Run, r] : [r])), W)
+  // A narrow pane puts the cost and the time left on a second line, after any count the first line had no room for. A line
+  // that is still too wide drops whole items from its end, the cost before the time left. With nothing for a second line,
+  // the counts keep one.
+  const oneRow = !tailItems.length || fits([...countItems, ...tailItems])
+  let first = oneRow ? [...countItems, ...tailItems] : lead(countItems), second = oneRow ? [] : [...countItems.slice(first.length), ...tailItems]
+  if (!tailItems.length) first = lead(first)
+  while (second.length > 1 && !fits(second)) second = second.includes(costItem) ? second.filter(it => it !== costItem) : second.slice(0, -1)
+  const sum = runs(0, 52, 12, join(first), W) + (oneRow ? '' : runs(0, 68, 12, join(second), W))
   const h = oneRow ? 60 : 76
   const body = text(0, 14, 'fg', 13, fit(title, W, 13, 600), { weight: 600 }) + (segs.length ? `<g transform="translate(0 26)">${segBar(segs, W, 'full')}</g>` : '') + sum
   return image('head', { source: doc(W, h, body), alt: `${title}: ${[...counts, ...tail].map(r => r[0]).join('')}`, width: n(W), height: h }, false)
@@ -190,24 +220,33 @@ const section = (item: Extract<PaneItem, { kind: 'section' }>, W: number): El =>
 
 const ringArt = (W: number, h: number) =>
   `<style>.ring{opacity:0;animation:ring ${MOTION.beat} infinite}@keyframes ring{50%{opacity:1}}</style><rect x="1" y="1" width="${n(W - 2)}" height="${h - 2}" rx="7" fill="none" class="s-ring60 ring" stroke-width="2"/>`
+// A needs-you row's still outline, under the beat's ring: in either theme, ringed or not, it sets the row apart from a
+// failed one on the same tint.
+const needOutline = (W: number, h: number) => `<rect x="1" y="1" width="${n(W - 2)}" height="${h - 2}" rx="7" fill="none" class="s-ring60" stroke-width="1.5"/>`
 // A needs-you or failed row: one image, so the ring is one drawing with one clock.
-const alertRow = (a: CrewAgent, ring: boolean, open: boolean, W: number, now: number): El => {
+const alertRow = (a: CrewAgent, ring: boolean, open: boolean, W: number, now: number, names: Names): El => {
   const need = a.state === 'need', h = SIZE.needRow, rx = W - PAD - CHEV - GAP, title = clean(a.title, 60), age = waiting(a, now), after = `after ${elapsed(a, now)}`
   const msg = clean(need ? a.question : a.reason, TIP_MAX) || (need ? 'needs you' : `failed after ${elapsed(a, now)}`)
-  const tw = tagWidth(a.role), x = CRAB + GAP + tw + 4, room = (r: number) => W - CRAB - GAP - GAP - r - CHEV - PAD
+  const tw = tagWidth(a.role), x = CRAB + GAP + tw + 4, room = (r: number) => rowRoom(W, r)
   // It fits where its title is whole and the first 2 × MIN_CUT characters of its why sit beside the tag.
   const titleW = textWidth(title, 13, 600), start = textWidth([...msg].slice(0, 2 * MIN_CUT).join(''), 12, 600)
   const dots = Math.max(blocksWidth(a.stepTotal), modelW(a)), failedW = textWidth('failed', 13, 600)
   const col = alertColumn(r => titleW <= room(r) && start <= room(r) - tw - 4, READ,
     Math.max(dots, need ? textWidth(`waiting ${age}`, 13, 600) : Math.max(failedW, textWidth(after, 12))), Math.max(dots, need ? textWidth(age, 13, 600) : failedW))
-  const textW = room(col.read), lines = whyLines(msg, textW - tw - 4, textW)
+  // The model shares the why's second line, which gives way to the name up to the full reading column where it loses at most
+  // FEW_CHARS to it; a one-line why leaves the model the whole line.
+  const textW = room(col.read), w1 = textW - tw - 4, wrapped = whyLines(msg, w1, textW)
+  const beside = (w: number) => whyLines(msg, w1, Math.min(textW, room(w + READ_GAP)))
+  const gives = !!wrapped[1] && beside(textWidth(modelLabel(a.model).name, MODEL_PX)).join('').length >= wrapped.join('').length - FEW_CHARS
+  const model = modelText(a, modelRoom(gives ? READ : col.read, rx, wrapped[1] ? null : CRAB + GAP), names)
+  const lines = wrapped[1] ? beside(textWidth(model, MODEL_PX)) : wrapped
   const read = need
     ? text(rx, 24, 'er', 13, col.brief ? age : `waiting ${age}`, { weight: 600, anchor: 'end' }) + blocks(rx, 32, a.stepDone, a.stepTotal, 'er')
     : text(rx, 20, 'er', 13, 'failed', { weight: 600, anchor: 'end' }) + (col.brief ? '' : text(rx, 36, 'fg', 12, after, { anchor: 'end' })) + blocks(rx, 42, a.stepDone, a.stepTotal, 'er')
-  const body = `<rect x="0" y="0" width="${n(W)}" height="${h}" rx="8" class="needTint"/>${ring ? ringArt(W, h) : ''}`
+  const body = `<rect x="0" y="0" width="${n(W)}" height="${h}" rx="8" class="needTint"/>${need ? needOutline(W, h) : ''}${ring ? ringArt(W, h) : ''}`
     + text(CRAB + GAP, 19, 'fg', 13, fit(title, textW, 13, 600), { weight: 600 }) + tag(CRAB + GAP, 37, a.role, 'er')
     + withTip(msg, lines.filter(Boolean).join(' ') !== msg, lines.map((l, i) => (l ? text(i ? CRAB + GAP : x, 37 + i * 16, 'er', 12, l, { weight: 600 }) : '')).join('')) + read + chevron(W - PAD - 14, 25, 12, open)
-    + modelLine(rx, need ? 52 : 58, col.brief ? modelLabel(a.model).short : modelText(a, col.read - READ_GAP))
+    + modelLine(rx, need ? 52 : 58, model)
   const source = withCrab(doc(W, h, body, ring), crab({ role: a.role, prop: need ? 'wait' : 'fail', walk: false, size: 'M' }), 2, 17)
   const alt = `${title}${modelAlt(a)}${modelAlt(a) ? ',' : ''} ${need ? `needs you, waiting ${age}: ${msg}` : `failed ${after}: ${msg}`}`
   return image(`row-${a.id}`, { source, alt, width: n(W), height: h, press: `row:${a.id}`, hover: true }, ring)
@@ -217,11 +256,11 @@ const alertRow = (a: CrewAgent, ring: boolean, open: boolean, W: number, now: nu
 // agent to name). Its chevron slot stays empty, so its reading lines up with the rows below.
 const sessionRow = (item: Extract<PaneItem, { kind: 'session' }>, W: number, now: number): El => {
   const h = SIZE.needRow, rx = W - PAD - CHEV - GAP, age = minutes(now - item.since), msg = clean(item.question, TIP_MAX) || 'needs you'
-  const room = (r: number) => W - CRAB - GAP - GAP - r - CHEV - PAD
+  const room = (r: number) => rowRoom(W, r)
   const titleW = textWidth('Claude', 13, 600), start = textWidth([...msg].slice(0, 2 * MIN_CUT).join(''), 12, 600)
   const col = alertColumn(r => titleW <= room(r) && start <= room(r), READ, textWidth(`waiting ${age}`, 13, 600), textWidth(age, 13, 600))
   const textW = room(col.read), lines = whyLines(msg, textW, textW)
-  const body = `<rect x="0" y="0" width="${n(W)}" height="${h}" rx="8" class="needTint"/>${item.ring ? ringArt(W, h) : ''}`
+  const body = `<rect x="0" y="0" width="${n(W)}" height="${h}" rx="8" class="needTint"/>${needOutline(W, h)}${item.ring ? ringArt(W, h) : ''}`
     + text(CRAB + GAP, 19, 'fg', 13, fit('Claude', textW, 13, 600), { weight: 600 })
     + withTip(msg, lines.filter(Boolean).join(' ') !== msg, lines.map((l, i) => (l ? text(CRAB + GAP, 37 + i * 16, 'er', 12, l, { weight: 600 }) : '')).join(''))
     + text(rx, 24, 'er', 13, col.brief ? age : `waiting ${age}`, { weight: 600, anchor: 'end' })
@@ -247,20 +286,36 @@ const offerRow = (o: Offer, W: number): El => {
   ] }
 }
 
-const runningRow = (a: CrewAgent, walk: boolean, open: boolean, W: number, now: number, edge: number): El => {
+const runningRow = (a: CrewAgent, walk: boolean, open: boolean, W: number, now: number, edge: number, still: boolean, names: Names): El => {
   const h = SIZE.row, BW = W - CRAB, textW = rowRoom(W, edge), rx = BW - PAD - CHEV - GAP, tw = tagWidth(a.role), { titleW, read } = plainRead(a, now, 13, r => rowRoom(W, r), edge)
-  const crabSvg = withCrab(svg(CRAB, h, ''), crab({ role: a.role, prop: a.prop, walk, size: 'M' }), 2, 10)
+  const crabSvg = withCrab(svg(CRAB, h, ''), crab({ role: a.role, prop: a.prop, walk, size: 'M', still: flagStill(a, now, still) }), 2, 10)
   // A note ("3 failed tries", "slower") that will not fit beside the tag takes the tag's slot; the crab still shows the role.
   const act = activityRuns(a, now), [note] = act, noTag = note[1] === 'warn' && textWidth(note[0].replace(/ · $/, ''), 12) > textW - tw - 4
   const ax = noTag ? GAP : GAP + tw + 4, aw = textW - (ax - GAP), { tip, cut } = activityLine(a, now, act, aw, 12)
+  const lineEnd = runsWidth(act, 12) > 0 ? null : noTag ? GAP : GAP + tw
   const body = text(GAP, 20, 'fg', 13, fit(clean(a.title, 60), titleW, 13, 600), { weight: 600 }) + (noTag ? '' : tag(GAP, 38, a.role, `roleText-${a.role}`))
     + withTip(tip, cut, runs(ax, 38, 12, act, aw)) + runs(rx, 20, 13, read, edge, 'end')
-    + blocks(rx, 28, a.stepDone, a.stepTotal, a.role) + chevron(BW - PAD - 14, 18, 12, open) + modelLine(rx, 44, modelText(a, edge - READ_GAP))
+    + blocks(rx, 28, a.stepDone, a.stepTotal, a.role) + chevron(BW - PAD - 14, 18, 12, open) + modelLine(rx, 44, modelText(a, modelRoom(edge, rx, lineEnd), names))
   const press = `row:${a.id}`
   return { type: 'Box', props: { flexDirection: 'row' }, children: [
     image(`crab-${a.id}`, { source: crabSvg, alt: `${a.role} crab`, width: CRAB, height: h, press }, walk),
     image(`row-${a.id}`, { source: doc(BW, h, body), alt: `${clean(a.title, 60)}${modelAlt(a)}, ${textOf(reading(a, now))}${cut ? `: ${clean(tip, TIP_MAX)}` : ''}`, width: n(BW), height: h, press, hover: true }, false),
   ] }
+}
+
+// The error line in lines of at most `per` characters: broken at a space from halfway along, else after the last ':' '/'
+// '.' ',' ';' '=' or '-' in reach that comes after the space (never one that opens the line), else at the space, so a
+// number or a path splits only where it must; a token longer than a line breaks anywhere.
+export const monoLines = (s: string, per: number): string[] => {
+  const out: string[] = []
+  let rest = s
+  while (rest.length > per) {
+    const sp = rest.slice(0, per + 1).lastIndexOf(' '), pu = Math.max(...[...':/.,;=-'].map(c => rest.slice(0, per).lastIndexOf(c)))
+    if (sp > 0 && (sp >= per / 2 || pu < sp)) { out.push(rest.slice(0, sp)); rest = rest.slice(sp + 1); continue }
+    const cut = pu > 0 ? pu + 1 : per
+    out.push(rest.slice(0, cut)); rest = rest.slice(cut)
+  }
+  return [...out, rest]
 }
 
 const drawer = (a: CrewAgent, W: number, now: number, still: boolean, cost: boolean): El => {
@@ -278,7 +333,7 @@ const drawer = (a: CrewAgent, W: number, now: number, still: boolean, cost: bool
     y += lines.length * 17 + 6
     const err = i === errAt ? clean(a.errorLine, 200) : ''
     if (err) {
-      const per = Math.max(8, Math.floor((W - x - PAD - 16) / 6.6)), chunks = err.match(new RegExp(`.{1,${per}}`, 'g'))!  // monospace wraps anywhere
+      const per = Math.max(8, Math.floor((W - x - PAD - 16) / 6.6)), chunks = monoLines(err, per)
       entry += `<rect x="${n(x)}" y="${y}" width="${n(W - x - PAD)}" height="${chunks.length * 15 + 8}" rx="6" class="wash"/>`
         + chunks.map((c, k) => text(x + 8, y + 15 + k * 15, 'fg', 11, c, { family: MONO })).join('')
       y += chunks.length * 15 + 14
@@ -289,7 +344,7 @@ const drawer = (a: CrewAgent, W: number, now: number, still: boolean, cost: bool
   const foot: [string, string][] = [['steps', `${a.stepDone}/${a.stepTotal}`], ...(a.tries ? [['tries', String(a.tries)] as [string, string]] : []),
     ['context', `${a.contextPct}%${windowOf(a) ? ` of ${windowOf(a)}` : ''}`], ...(cost ? [['cost', fmtCost(a.costUsd)] as [string, string]] : []),
     ...(cost && hs.length ? [['with helpers', fmtCost(hs.reduce((s, h) => s + h.costUsd, a.costUsd))] as [string, string]] : []), ...(failed ? [['ran', elapsed(a, now)] as [string, string]] : []),
-    ...(a.usuallyMin == null ? [] : [['usually', `${a.usuallyMin}m`] as [string, string]])]
+    ...(a.usuallyMin == null ? [] : [['usually', a.usuallyMin < 1 ? '<1m' : `${a.usuallyMin}m`] as [string, string]])]
   body += `<rect x="${n(x)}" y="${y}" width="${n(W - x - PAD)}" height="1" class="track"/>`
   // Whole items per line; "usually" goes first, when it alone would take another line.
   const place = (items: [string, string][]) => {
@@ -321,22 +376,34 @@ const drawer = (a: CrewAgent, W: number, now: number, still: boolean, cost: bool
   return image(`drawer-${a.id}`, { source: doc(W, h, `${oneShot}${line}${body}`), alt: `${clean(a.title, 60)} log${modelAlt(a)}`, width: n(W), height: h }, false)
 }
 
-const helper = (a: CrewAgent, walk: boolean, depth: 1 | 2, W: number, now: number, edge: number, still: boolean): El => {
+const helper = (a: CrewAgent, walk: boolean, depth: 1 | 2, W: number, now: number, edge: number, still: boolean, names: Names): El => {
   const h = SIZE.helperRow, failed = a.prop === 'fail', need = a.state === 'need', alert = failed || need, indent = (depth - 1) * INDENT, cw = HELPER_CRAB + indent
   const title = clean(a.title, 60), age = waiting(a, now), failedW = textWidth('failed', 12, 600)
   const msg = alert ? clean(need ? a.question : a.reason, TIP_MAX) || (need ? 'needs you' : 'failed') : ''
   // A question keeps at least half the text width, so a long title cannot push it out; any other helper keeps its title whole.
   const titleRoom = (textW: number) => (need ? Math.max(textW / 2, textW - runsWidth([[` ${msg}`, '', 600]], 12)) : textW)
-  const mw = modelW(a), full = Math.max(mw, need ? textWidth(`waiting ${age}`, 12, 600) : failedW), own = Math.min(READ, full + READ_GAP)
-  const titleFits = (r: number) => textWidth(title, 12, 600) <= helperRoom(W, depth, r)
-  const col = alert ? alertColumn(titleFits, own, full, Math.max(mw, need ? textWidth(age, 12, 600) : failedW)) : { read: edge, brief: false }
+  // A failed helper's own column opens to the model's full name where the pane draws it whole and its reason loses at most
+  // FEW_CHARS to it; a waiting one's never costs its question.
+  const mw = modelW(a), titleFits = (r: number) => textWidth(title, 12, 600) <= helperRoom(W, depth, r)
+  const colAt = (nameW: number) => {
+    const full = need ? Math.max(mw, textWidth(`waiting ${age}`, 12, 600)) : Math.max(nameW, failedW), own = Math.min(READ, full + READ_GAP)
+    return { own, col: alertColumn(titleFits, own, full, Math.max(mw, need ? textWidth(age, 12, 600) : failedW)) }
+  }
+  // The reason's characters drawn at a column: whole beside the title, else cut on its own line.
+  const reasonAt = (read: number) => {
+    const w = helperRoom(W, depth, read), whole = runsWidth([[fit(title, w, 12, 600), '', 600], [' ', ''], [msg, '', 600]], 12) <= w
+    return whole ? [...msg].length : [...fit(msg, w, 12, 600).replace(/…$/, '')].length
+  }
+  const fullW = names.short.has(modelLabel(a.model).name) ? mw : modelFullW(a), wide = colAt(fullW), narrow = colAt(mw)
+  const { own, col: alertCol } = failed && reasonAt(wide.col.read) >= reasonAt(narrow.col.read) - FEW_CHARS ? wide : narrow
+  const col = alert ? alertCol : { read: edge, brief: false }
   const plain = alert ? null : plainRead(a, now, 12, r => helperRoom(W, depth, r), edge)
   const BW = W - cw, rx = BW - PAD - CHEV - GAP, textW = plain ? plain.titleW : helperRoom(W, depth, col.read)
   // The tint spans both images; each runs 8px past the seam, clipped there, so the band reads as one.
   const tint = (x: number, w: number) => (alert ? `<rect x="${x}" y="0" width="${n(w)}" height="${h}" rx="8" class="needTint"/>` : '')
   // A nested helper keeps its parent's tree line and reaches its indented crab with a longer branch.
   const tree = `${tint(20 + indent, HELPER_CRAB - 12)}<rect x="12" y="0" width="1.5" height="${h}" class="track"/><rect x="12" y="15.25" width="${9 + indent}" height="1.5" class="track"/>`
-  const crabSvg = withCrab(svg(cw, h, tree), crab({ role: a.role, prop: a.prop, walk, size: 'S', still }), 23.25 + indent, 5.5)
+  const crabSvg = withCrab(svg(cw, h, tree), crab({ role: a.role, prop: a.prop, walk, size: 'S', still: flagStill(a, now, still) }), 23.25 + indent, 5.5)
   const read: Run[] = need ? [[col.brief ? age : `waiting ${age}`, 'er', 600]] : failed ? [['failed', 'er', 600]] : plain!.read
   // Laid out at the words' column, so the age-only step widens the question, not the title; never under MIN_CUT of it.
   const titleW = need ? Math.max(titleRoom(helperRoom(W, depth, own)), Math.min(keepWidth(title, 12), textW)) : textW
@@ -364,7 +431,7 @@ const helper = (a: CrewAgent, walk: boolean, depth: 1 | 2, W: number, now: numbe
   what = withTip(tip, cut, what)
   // The reading over the model; "waiting 120m" may run into the gap before the column, never into the text.
   const body = tint(-8, BW + 8) + what + runs(rx, 14, 12, read, need ? READ : col.read, 'end')
-    + modelLine(rx, 27, alert ? (col.brief ? modelLabel(a.model).short : modelText(a, col.read - READ_GAP)) : modelText(a, edge - READ_GAP))
+    + modelLine(rx, 27, modelText(a, (alert ? col.read : edge) - READ_GAP, names))
   const alt = `${title}${modelAlt(a)}, ${need ? `waiting ${age}` : alert ? textOf(read) : textOf(reading(a, now))}${alert ? `: ${msg}` : cut ? `: ${clean(tip, TIP_MAX)}` : ''}`
   return { type: 'Box', props: { flexDirection: 'row' }, children: [
     image(`crab-${a.id}`, { source: crabSvg, alt: `${a.role} crab`, width: cw, height: h }, walk),
@@ -380,15 +447,18 @@ const kids = (item: Extract<PaneItem, { kind: 'kids' }>, W: number, cost: boolea
   return image(`kids-${item.parentId}`, { source: doc(W, 22, body), alt: rs.map(r => r[0]).join('') + (item.shut ? ', folded' : ', open'), width: n(W), height: 22, press: `kids:${item.parentId}` }, false)
 }
 
-const endedRow = (a: CrewAgent, W: number, now: number, still: boolean): El => {
+const endedRow = (a: CrewAgent, W: number, now: number, still: boolean, names: Names): El => {
   const h = SIZE.endedRow, failed = a.prop === 'fail', status = failed ? `failed after ${elapsed(a, now)}` : elapsed(a, now), cls = failed ? 'er' : 'okText'
-  // The model under the status takes the room the title leaves, else its one word; the title gives way to whichever is wider.
+  // The model under the status takes the room the title leaves, else its one word; the title gives way to whichever is
+  // wider. The full reading column is its room too where the name costs the title at most FEW_CHARS more than the word.
   const sw = textWidth(status, 12), ix = W - PAD - sw - 14, words = clean(a.title, 60)
-  const free = W - PAD - CRAB - textWidth(fit(words, ix - CRAB - GAP, 12), 12) - GAP, model = modelText(a, Math.max(sw + 14, free))
-  const title = fit(words, W - PAD - Math.max(sw + 14, model ? textWidth(model, MODEL_PX) : 0) - CRAB - GAP, 12)
+  const titleAt = (w: number) => fit(words, W - PAD - Math.max(sw + 14, w) - CRAB - GAP, 12), kept = (s: string) => [...s.replace(/…$/, '')].length
+  const cheap = kept(titleAt(textWidth(modelLabel(a.model).name, MODEL_PX))) >= kept(titleAt(modelW(a))) - FEW_CHARS
+  const free = W - PAD - CRAB - textWidth(fit(words, ix - CRAB - GAP, 12), 12) - GAP, model = modelText(a, Math.max(sw + 14, free, cheap ? READ - READ_GAP : 0), names)
+  const title = titleAt(model ? textWidth(model, MODEL_PX) : 0)
   const body = text(CRAB, 19, 'muted', 12, title) + `<g transform="translate(${n(ix)} 4)">${icon(failed ? 'cross' : 'check', 10, `s-${cls}`)}</g>` + text(W - PAD, 13, cls, 12, status, { anchor: 'end' })
     + modelLine(W - PAD, 26, model)
-  const source = withCrab(doc(W, h, body), crab({ role: a.role, prop: failed ? 'fail' : 'done', walk: false, size: 'S', still }), 1.25, 4.5)
+  const source = withCrab(doc(W, h, body), crab({ role: a.role, prop: failed ? 'fail' : 'done', walk: false, size: 'S', still: flagStill(a, now, still) }), 1.25, 4.5)
   return image(`ended-${a.id}`, { source, alt: `${title} ${status}${modelAlt(a)}`, width: n(W), height: h, press: `row:${a.id}`, hover: true }, false)
 }
 
@@ -460,17 +530,17 @@ const bgRow = (r: BgRow, W: number, now: number, rule: boolean, c: Clock): El =>
 // enable a second clawpit beside clawpit@clawpit.
 export const INSTALL_SAVVY = '/plugin install savvy-progress --marketplace nycom/claude-kit'
 
-const drawItem = (item: PaneItem, W: number, now: number, still: boolean, edge = READ, cost = true, clock = UTC24, savvyMissing = false): El => {
+const drawItem = (item: PaneItem, W: number, now: number, still: boolean, edge = READ, cost = true, clock = UTC24, savvyMissing = false, names = namesOf()): El => {
   switch (item.kind) {
     case 'head': return head(item.crew, W, cost)
     case 'section': return section(item, W)
-    case 'row': return item.agent.state === 'need' || item.agent.state === 'failed' ? alertRow(item.agent, item.ring, item.open, W, now) : runningRow(item.agent, item.walk, item.open, W, now, edge)
+    case 'row': return item.agent.state === 'need' || item.agent.state === 'failed' ? alertRow(item.agent, item.ring, item.open, W, now, names) : runningRow(item.agent, item.walk, item.open, W, now, edge, still, names)
     case 'session': return sessionRow(item, W, now)
     case 'offer': return offerRow(item.offer, W)
     case 'drawer': return drawer(item.agent, W, now, still, cost)
-    case 'helper': return helper(item.agent, item.walk, item.depth, W, now, edge, still)
+    case 'helper': return helper(item.agent, item.walk, item.depth, W, now, edge, still, names)
     case 'kids': return kids(item, W, cost)
-    case 'ended': return endedRow(item.agent, W, now, still)
+    case 'ended': return endedRow(item.agent, W, now, still, names)
     case 'bg': return bgRow(item.row, W, now, !!item.rule, clock)
     case 'more': return image(`more-${item.section}`, { source: doc(W, 22, text(CRAB + GAP, 15, 'muted', 12, `+${item.count} more`)),
       alt: `${item.count} more ${item.section === 'background' ? 'background tasks' : 'agents'}`, width: n(W), height: 22 }, false)
@@ -524,7 +594,10 @@ export const paneTree = (v: PaneView): El => {
   if (v.ui.view === 'costs') return { type: 'Box', props: { key: 'clawpit-pane', flexDirection: 'column' }, children: costsView(v.session, W) }
   const items = paneLayout(v.crew, v.ui, v.loops, itemCost, v.offer, v.background), edge = readEdge(items, W, v.now)
   const clock: Clock = { hour12: !!v.hour12, offsetMin: Number.isFinite(v.offsetMin) ? v.offsetMin! : 0 }
-  return { type: 'Box', props: { key: 'clawpit-pane', flexDirection: 'column' }, children: items.map(i => drawItem(i, W, v.now, !!v.still, edge, v.showCost !== false, clock, v.savvyMissing)) }
+  const draw = (names: Names) => items.map(i => drawItem(i, W, v.now, !!v.still, edge, v.showCost !== false, clock, v.savvyMissing, names))
+  // Drawn again, those names as one word throughout, only where one row could not hold a name another drew whole.
+  const names = namesOf(), first = draw(names), mixed = [...names.missed].some(m => names.whole.has(m))
+  return { type: 'Box', props: { key: 'clawpit-pane', flexDirection: 'column' }, children: mixed ? draw(namesOf(names.missed)) : first }
 }
 
 // The measuring bench: `count` walking M crabs, past the loop budget. Eased keeps the walk's size and keyframes on an

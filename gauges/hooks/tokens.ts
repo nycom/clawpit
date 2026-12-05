@@ -42,7 +42,7 @@ export const CELL_PX = 8.5
 // Measured in the desktop app 2026-11-21: the one-line row's items are drawn at natural size, not stretched, so the row has cells x 9.1 px; Windows still to be measured.
 export const LINE_CELL_PX = 9.1
 export const SIZE = { chip: 26, row: 48, needRow: 62, helperRow: 32, endedRow: 30, toggle: 24, crab: { S: [25.5, 21], M: [34, 28], L: [51, 42] } } as const
-export const MOTION = { curve: 'cubic-bezier(.2,.8,.2,1)', walk: '.5s steps(1)', beat: '1.2s steps(2)', settleMs: 900, fillMs: 600, revealMs: 300 } as const
+export const MOTION = { curve: 'cubic-bezier(.2,.8,.2,1)', walk: '.5s steps(1)', beat: '1.2s steps(2)', settleMs: 900, fillMs: 600, revealMs: 300, flagMs: 3000 } as const
 export const FONT = '-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif'   // Segoe UI: the same face on every Windows machine
 export const MONO = 'ui-monospace,SFMono-Regular,Menlo,monospace'
 
@@ -54,7 +54,7 @@ const BY_CLASS = new Map((Object.keys(TOKENS) as TokenName[]).map(t => [cls(t), 
 const MOTION_RULES: Record<string, string> = {
   la: `.la{animation:st ${MOTION.walk} infinite}`, lb: `.lb{animation:st ${MOTION.walk} infinite -.25s}`,
   bd: `.bd{animation:bob ${MOTION.walk} infinite -.125s}`, pr: `.pr{animation:bob ${MOTION.walk} infinite -.125s}`,
-  flag: '.flag{transform-origin:0 50%;animation:wave .5s steps(1) 6}',
+  flag: `.flag{transform-origin:0 50%;animation:wave .5s steps(1) ${MOTION.flagMs / 500}}`,
   hop: `.hop{animation:hop ${MOTION.beat} infinite}`, sway: `.sway{animation:sway ${MOTION.beat} infinite}`,
   grow: `.grow{transform-box:fill-box;transform-origin:0 50%;animation:grow ${MOTION.fillMs}ms ${MOTION.curve} both}`,
 }

@@ -110,7 +110,7 @@ scripts/leak-check.sh, preview.sh    existing
 | `ui` | `Ui` | Client presses (`view` by the `costs` and `crew` presses), pane open/close, `session.start` (restores `size` from `$.store`) | panel, pane |
 | `tick` | `number` | 1 Hz while a main turn or any agent runs; once a minute while a tests column, an armed failed chip or a limit column is on screen; never otherwise | panel, pane |
 | `idleSince` | `number \| null` | main `turn.complete` sets it, main `turn.start` clears it | failed-chip arming |
-| `readings` | `Readings \| null` | With each `stats` write; nulled on a reset (`/clear`, `/resume`, a new session). Stamped with the session id and the engine's prompt count, `$.session.turns()` (added 2026-12-05) | clawpit itself, at a reload's first boot: taken back only for the same session with no prompt since the write |
+| `readings` | `Readings \| null` | With each `stats` write; nulled on a reset (`/clear`, `/resume`, a new session), but not at a load's first `session.start`: `/reload-plugins` delivers one to the new load, in the same session and with no prompt of its own, and clearing there dropped the readings a reload is meant to keep, so boot weighs them instead (amended 2026-12-05). Stamped with the session id and the engine's prompt count, `$.session.turns()` (added 2026-12-05) | clawpit itself, at a reload's first boot: taken back only for the same session with no prompt since the write |
 
 ### Read from savvy-progress (`plugin: 'savvy-progress'`)
 
@@ -209,7 +209,7 @@ export type SavvyFlow = { title: string; total: number; done: number; phase: 'pl
 
 - **State**: `blocked` set and `status === 'running'` → `need`. `status === 'failed'` and `heldDone` → `failed`. `status === 'running'` → `running`. Anything else that has ended → `ended`. So a failed run moves to Ended when savvy clears `heldDone` at the next composer or bridge prompt, which is the locked rule.
 - **Struggling**: `state === 'running'` and `failedAttempts >= 3`. `tries` is `failedAttempts ?? 0`.
-- **Role** (`roleOf(type, description)`): by type first: `implementer` → implement; `reviewer` or a type ending `code-reviewer` → review; `validator` → test; `designer`, `Plan`, `architect-reviewer` → design; `Explore`, `researcher`, `dev-researcher` → explore. Otherwise by the first match in the lower-cased description: `implement|fix|build|merge|wire` → implement; `review|recheck|audit` → review; `test|validat|e2e|verify` → test; `design|plan|spec` → design. Otherwise explore.
+- **Role** (`roleOf(type, description)`): by type first: `implementer` → implement; `reviewer` or a type ending `code-reviewer` → review; `validator` → test; `designer`, `Plan`, `architect-reviewer` → design; `Explore`, `researcher`, `dev-researcher` → explore. Otherwise by the first match in the lower-cased description: `implement|fix|build|merge|wire` → implement; `review|recheck|audit` → review; `test|validat|e2e|verify` → test; `design|plan|spec` → design. Otherwise, writing work (`write|draft|document`, or the nouns `copy|docs|documentation` where the description has no reading word such as `read|look|search|find|check`) → implement (added 2026-12-05). Otherwise explore.
 - **Prop**: `need` → `wait`; `failed` → `fail`; ended and done → `done`; else from the activity kind: `search`, `browse` → `search`; `read` → `read`; `edit` → `write`; `think` → `think`; `run`, `spawn`, `other`, none → `none`.
 - **Helpers**: a run whose `parentId` names a run that is still `need` or `running` nests under it. A child whose parent has ended is listed flat. A run nests under a live parent up to two levels: a helper of a helper nests under its helper. A waiting or failed helper counts in `alertsOf` over every nested helper (`helpersOf`). The parent link comes from clawpit's own `agent.spawn` observer (`parentAgentId`, `d.ts:341`), kept in a module map; savvy does not record it.
 - **Waiting since** (`waitingSince`, set only on `need`): the `at` of the run's newest `ask` log line, else `startedAt`. The pane's "waiting Nm" and the ring's "longest waiter" read it.
@@ -267,7 +267,7 @@ Cap: 30 lines per agent, oldest dropped. Newest first when drawn. Runs that leav
   - `med < elapsed <= p80` → `{ kind: 'left', minutes: ceil((p80 - elapsed) / 60000), slow: true }`
   - `elapsed > p80` → `{ kind: 'over' }`
 - **Wording**: `left` with `minutes >= 1` → `~Nm left`; `minutes` 0 is not possible from `ceil` unless elapsed equals the target, and reads `<1m left`. `slow` adds the word "slower" in `warn`. `over` reads "slower" with no number. `none` shows the running clock, `m:ss`.
-- **Usually** (`usually(history, key)`): the median of the same level, in whole minutes, or `null`.
+- **Usually** (`usually(history, key)`): the median of the full key alone, in whole minutes (0, drawn `<1m`, under a minute), or `null` under 3 runs there or when the run's description names no stage (its key would pool every unstaged task of its type and model). It never falls back: a coarser level pools other stages and tasks, so it says nothing about this run (changed 2026-12-05).
 - **Known limit**: two windows doing read-modify-write on one key can lose a sample.
 
 ### 6.4 This turn and the session (`track/turn.ts`)

@@ -1,11 +1,11 @@
 import { test, expect } from 'claude-code/testing'
 import type { CrewAgent } from '../types'
-import { INSTALL_SAVVY, paneTree, type El } from '../hooks/pane/draw'
+import { INSTALL_SAVVY, monoLines, paneTree, type El } from '../hooks/pane/draw'
 import { ENGINE_MAX, HOST_MAX } from '../hooks/pane/layout'
 import { pickLoops } from '../hooks/loops'
 import { fmtCost, modelLabel, textWidth } from '../hooks/text'
 import { helpersOf } from '../hooks/model'
-import { FONT, MONO } from '../hooks/tokens'
+import { FONT, MONO, TOKENS } from '../hooks/tokens'
 import { NOW } from './fixtures/states'
 import { paneLoopCount, paneViewOf } from './build-pane'
 
@@ -55,6 +55,18 @@ test('pane: a needs-you row is one looping client 62px tall; only the ring id ri
   const t2 = paneTree({ ...two, crew: { ...two.crew, counts: { ...two.crew.counts, need: 2 } } })
   expect(src(find(t2, 'row-e2e'))).toContain('infinite'); expect(src(find(t2, 'row-e2x'))).not.toContain('animation')
   expect(words(find(t2, 'row-e2x'))).toContain('Postgres or SQLite for the fixture?')
+})
+
+test('pane: a needs-you row carries a still outline in both themes, ringed or not; a failed row has none', () => {
+  const OUTLINE = /<rect x="1" y="1" width="[\d.]+" height="60" rx="7" fill="none" class="s-ring60" stroke-width="1\.5"\/>/
+  const v = paneViewOf('both', { columns: 40 })
+  for (const still of [false, true]) {
+    const t = paneTree({ ...v, still, loops: still ? { ...v.loops, ring: null } : v.loops })
+    expect(src(find(t, 'row-pln'))).toMatch(OUTLINE); expect(src(find(t, 'row-e2e'))).not.toContain('s-ring60')
+  }
+  expect(src(find(paneTree(paneViewOf('sessionNeed', { columns: 40 })), 'session'))).toMatch(OUTLINE)
+  // The stroke is a token with a light and a dark value, so light mode draws it as dark does.
+  expect(src(find(paneTree(v), 'row-pln'))).toContain(`.s-ring60{stroke:${TOKENS.ring60.light}}`)
 })
 
 test('pane: a failed row has no ring, says failed and after m:ss, and shows the reason', () => {
@@ -135,6 +147,36 @@ test('pane: an ended failed row has the cross and failed after m:ss; a done one 
   expect(words(done)).toBe('docs pass 1:05 Haiku 5.5'); expect(src(done)).toContain('M2.5 6.3 5 8.8l4.5-5.3'); expect(src(done)).toMatch(/class="okText"[^>]*>1:05</)
 })
 
+test('pane: a done flag waves only in the 3 s after the run ends, then is drawn still', () => {
+  const v = paneViewOf('endedOpen'), a = v.crew.ended[0]!, rev = v.crew.agents.find(x => x.helpers.length)!, h = rev.helpers[0]!
+  const ended = (endedAt: number, still = false) => src(find(paneTree({ ...v, still, crew: { ...v.crew, ended: [{ ...a, endedAt }] } }), `ended-${a.id}`))
+  expect(ended(v.now - 1000)).toContain('class="flag"')
+  for (const s of [ended(v.now - 3000), ended(v.now - 335_000), ended(v.now - 1000, true)]) { expect(s).not.toContain('class="flag"'); expect(s).not.toContain('animation') }
+  // A done helper under a live parent: the same rule.
+  const helper = (endedAt: number) => {
+    const done = { ...h, state: 'ended' as const, prop: 'done' as const, endedAt }
+    return src(find(paneTree(withAgents(v, as => as.map(x => (x.id === rev.id ? { ...x, helpers: [done, ...x.helpers.slice(1)] } : x)))), `crab-${h.id}`))
+  }
+  expect(helper(v.now - 1000)).toContain('class="flag"')
+  expect(helper(v.now - 60_000)).not.toContain('class="flag"')
+})
+
+test('pane: the error line wraps at a space or after punctuation before it breaks inside a token', () => {
+  const mono = (columns: number) => {
+    const v = paneViewOf('failed', { columns }), d = find(paneTree({ ...v, ui: { ...v.ui, open: 'e2e' } }), 'drawer-e2e')!
+    return [...src(d).matchAll(/font-family="[^"]*monospace"[^>]*>([^<]*)</g)].map(m => m[1])
+  }
+  expect(mono(28)).toEqual(['connect ECONNREFUSED', '127.0.0.1:5432'])
+  expect(monoLines('at /very/long/path/to/file.ts:12:5', 23)).toEqual(['at /very/long/path/to/', 'file.ts:12:5'])
+  expect(monoLines('connect ECONNREFUSED 127.0.0.1:5432', 26)).toEqual(['connect ECONNREFUSED', '127.0.0.1:5432'])
+  expect(monoLines('abcdefghijklmnopqrstuvwxyz', 10)).toEqual(['abcdefghij', 'klmnopqrst', 'uvwxyz'])
+  expect(monoLines('short', 10)).toEqual(['short'])
+  // Punctuation before the space in reach does not win over that space, and a leading one is never a break.
+  expect(monoLines('Error: ' + 'a'.repeat(41), 28)).toEqual(['Error:', 'a'.repeat(28), 'a'.repeat(13)])
+  expect(monoLines('a.b cdefghijklmnopqrstuvwxyzabcdef', 20)).toEqual(['a.b', 'cdefghijklmnopqrstuv', 'wxyzabcdef'])
+  expect(monoLines('/' + 'a'.repeat(15), 10)).toEqual(['/' + 'a'.repeat(9), 'a'.repeat(6)])
+})
+
 test('pane: the empty state', () => {
   const t = paneTree(paneViewOf('emptyPane'))
   expect(t.props!.key).toBe('clawpit-pane'); expect(t.children!.length).toBe(1)
@@ -182,6 +224,69 @@ test('pane: a helper that needs you shows its question in er and how long it has
   const row = find(paneTree({ ...v, ui: { ...v.ui, shut: [] } }), 'helper-k1')!
   expect(src(row)).toMatch(/class="er"[^>]*>Keep the old cache key\?</); expect(src(row)).toContain('needTint')
   expect(words(row)).toContain('2m'); expect(String(inner(row).alt)).toContain('waiting 2m: Keep the old cache key?')
+})
+
+test('pane: a model shows its full name wherever it fits on its own line, in running and alert rows alike', () => {
+  const model = (e: El) => [...src(e).matchAll(/class="muted" font-size="10" text-anchor="end">([^<]*)</g)].map(m => m[1]).join(',')
+  const quiet = (a: CrewAgent): CrewAgent => ({ ...a, activity: null, reason: undefined, helpers: a.helpers.map(quiet) })
+  // No activity line: the name has the room the tag leaves, though the shared reading column is narrower than it.
+  const tested = (a: CrewAgent): CrewAgent => (a.id === 'imp' ? { ...quiet(a), role: 'test' } : a)
+  for (const columns of [22, 24, 26]) {
+    const t = paneTree(withAgents(paneViewOf('hydra', { columns }), as => as.map(tested)))
+    expect(`${columns} ${model(find(t, 'row-imp')!)}`).toBe(`${columns} Sonnet 5.5`)
+  }
+  // A failed row whose why takes one line leaves the model's line free; with rev's helpers folded, as the failed helper k2,
+  // Haiku too, cannot hold the name up to 30 columns, and then no Haiku row of the pane shows it.
+  for (const columns of [26, 28, 30]) {
+    const v = withAgents(paneViewOf('failed', { columns }), as => as.map(a => ({ ...quiet(a), reason: 'timed out' })))
+    expect(`${columns} ${model(find(paneTree(v), 'row-e2e')!)}`).toBe(`${columns} Haiku`)
+    const folded = paneTree({ ...v, ui: { ...v.ui, shut: [...v.ui.shut, 'rev'] } })
+    expect(`${columns} ${model(find(folded, 'row-e2e')!)}`).toBe(`${columns} Haiku 5.5`)
+  }
+  // Beside words, the column holds: an activity line or a why's second line keeps the one word.
+  expect(model(find(paneTree(paneViewOf('hydra', { columns: 22 })), 'row-imp')!)).toBe('Sonnet')
+  expect(model(find(paneTree(withAgents(paneViewOf('failed', { columns: 24 }), as => as.map(quiet))), 'row-e2e')!)).toBe('Haiku')
+  // A narrow reading ("slower") still opens the shared column to the full name where the titles have room.
+  const sonnet = (a: CrewAgent): CrewAgent => ({ ...a, model: 'claude-sonnet-5-5', eta: { kind: 'over' }, reason: a.reason && 'timed out', helpers: a.helpers.map(sonnet) })
+  const t = paneTree(withAgents(paneViewOf('both', { columns: 52 }), as => as.map(sonnet)))
+  for (const id of ['rev', 'imp']) expect(`${id} ${model(find(t, `row-${id}`)!)}`).toBe(`${id} Sonnet 5.5`)
+})
+
+// Every row's muted model line, as [model name, the words drawn], so a test can compare one model's rows.
+const modelLines = (t: El) => all(t).flatMap(e => {
+  const k = String(e.props?.key ?? ''), [, id = ''] = /^(?:row|helper|ended)-(.+)$/.exec(k) ?? []
+  const m = /class="muted" font-size="10" text-anchor="end">([^<]*)</.exec(src(e))?.[1]
+  return id && m ? [[k, m] as const] : []
+})
+const sonnetAll = (v: ReturnType<typeof paneViewOf>) => {
+  const s = (a: CrewAgent): CrewAgent => ({ ...a, model: 'claude-sonnet-5-5', helpers: a.helpers.map(s) })
+  return { ...v, ui: { ...v.ui, shut: [] }, crew: { ...v.crew, agents: v.crew.agents.map(s), ended: v.crew.ended.map(s) } }
+}
+
+test('pane: an alert row names its model in full where the reading column holds it, as the rows beside it do', () => {
+  // About 300 px: a needs-you or failed row whose why takes two lines; the why's second line gives way to the name.
+  for (const f of ['failed', 'needsYou', 'both'] as const) for (const columns of [35, 36]) {
+    const lines = modelLines(paneTree(sonnetAll(paneViewOf(f, { columns }))))
+    expect(`${f} ${columns} ${lines.map(([k, m]) => `${k}=${m}`).join(' ')}`).toBe(`${f} ${columns} ${lines.map(([k]) => `${k}=Sonnet 5.5`).join(' ')}`)
+  }
+  // The why loses only the few characters the name takes from its second line.
+  const why = (columns: number) => words(find(paneTree(sonnetAll(paneViewOf('needsYou', { columns }))), 'row-e2e'))
+  expect(why(35)).toContain('Postgres or SQLite')
+})
+
+test('pane: a model reads the same on every row of a pane at one width', { timeoutMs: 20000 } as never, () => {
+  for (const f of ['hydra', 'failed', 'needsYou', 'both', 'endedOpen', 'helperNeedsYou', 'nestedHelper'] as const) for (let columns = 20; columns <= 64; columns++) {
+    for (const v of [paneViewOf(f, { columns }), sonnetAll(paneViewOf(f, { columns }))]) {
+      const v2 = { ...v, ui: { ...v.ui, shut: [] } }, byName = new Map<string, Set<string>>()
+      for (const a of [...v2.crew.agents.flatMap(x => [x, ...helpersOf(x)]), ...v2.crew.ended]) byName.set(a.id, new Set([modelLabel(a.model).name]))
+      const drawn = new Map<string, Set<string>>()
+      for (const [k, m] of modelLines(paneTree(v2))) {
+        const name = [...(byName.get(k.replace(/^(?:row|helper|ended)-/, '')) ?? [])][0] ?? ''
+        drawn.set(name, new Set([...(drawn.get(name) ?? []), m]))
+      }
+      for (const [name, seen] of drawn) expect(`${f} ${columns} ${name}: ${[...seen].join(' | ')}`).toBe(`${f} ${columns} ${name}: ${[...seen][0]}`)
+    }
+  }
 })
 
 test('pane: a waiting helper keeps its question and a readable wait at 36 columns', () => {
@@ -258,6 +363,22 @@ test('pane: a summary that does not fit one line puts the cost and the time left
   expect(first).toContain('> done</tspan>'); expect(first).not.toContain('≈$')
 })
 
+test('pane: the summary keeps whole items: a count that will not fit goes to the second line, and the cost goes before it', () => {
+  const lines = (columns: number, over: Partial<ReturnType<typeof paneViewOf>> = {}) => {
+    const s = src(find(paneTree({ ...paneViewOf('both', { columns }), ...over }), 'head'))
+    return [52, 68].map(y => wordsOf(s.match(new RegExp(`<text x="0" y="${y}" font-size="12">(.*?)</text>`))?.[1] ?? ''))
+  }
+  for (let columns = 24; columns <= 60; columns++) {
+    const all = lines(columns).join(' · ')
+    for (const item of ['1 needs you', '1 failed', '2 running', '1 done']) expect(all).toContain(item)
+    expect(all).not.toContain('…'); expect(all).not.toMatch(/(^|· )\d+( ·|$)/)
+  }
+  expect(lines(28)).toEqual(['1 needs you · 1 failed · 2 running', '1 done · ≈$1.06 · ~4m left'])
+  // Where the second line is full, the cost goes first, then the time left.
+  expect(lines(22)).toEqual(['1 needs you · 1 failed', '2 running · 1 done · ~4m left'])
+  expect(lines(16)).toEqual(['1 needs you · 1 failed', '2 running · 1 done'])
+})
+
 test('pane: the drawer opens still; only a line under a second old fades in while the older ones slide down', () => {
   const v = paneViewOf('drawerOpen'), imp = v.crew.agents.find(a => a.id === 'imp')!
   const at = (now: number, log = imp.log) => src(find(paneTree({ ...withAgents(v, a => a.map(x => (x.id === 'imp' ? { ...x, log } : x))), now }), 'drawer-imp'))
@@ -330,6 +451,14 @@ test('pane: the drawer footer wraps whole items and drops usually first when tig
   }
   for (const f of ['steps |2/4', 'tries |3', 'context |62%', 'cost |≈$0.07', 'ran |2:10']) expect(foot(30)).toContain(f)
   expect(foot(30)).not.toContain('usually'); expect(foot(36)).toContain('usually |4m'); expect(foot(52)).toContain('usually |4m')
+})
+
+test('pane: a usual run under a minute reads "usually <1m", and no history draws no usually', () => {
+  const foot = (usuallyMin: number | null) => {
+    const v = paneViewOf('failed', { columns: 70 }), ui = { ...v.ui, open: 'e2e' }
+    return pieces(find(paneTree(withAgents({ ...v, ui }, as => as.map(a => (a.id === 'e2e' ? { ...a, usuallyMin } : a)))), 'drawer-e2e')!).map(([, p]) => p).join('|')
+  }
+  expect(foot(0)).toContain('usually |<1m'); expect(foot(null)).not.toContain('usually')
 })
 
 test('pane: a cut activity, question or reason carries its full text in a title and the alt, unframed', () => {
@@ -509,7 +638,22 @@ test('pane: an alert row always shows its why at the width the app gives', () =>
   // The second line wraps under the tag, from the title's x.
   const row = find(paneTree(paneViewOf('needsYou', { columns: 28 })), 'row-e2e')!
   expect(why(row)[0]).toBe('Postgres or'); expect(src(row)).toMatch(/<text x="48" y="53" class="er" font-size="12" font-weight="600">SQLite/)
-  expect(why(find(paneTree(paneViewOf('both', { columns: 28 })), 'row-pln')!)).toEqual(['Ship the', 'release notes in…'])
+  expect(why(find(paneTree(paneViewOf('both', { columns: 28 })), 'row-pln')!)).toEqual(['Ship', 'the release not…'])
+})
+
+test('pane: an alert row keeps the running rows\' gap, 16 px, between its text and its reading column, line by line', () => {
+  const TEXT = /<text x="([\d.]+)" y="([\d.]+)" class="[^"]*" font-size="(\d+)"( font-weight="(\d+)")?( text-anchor="end")?[^>]*>([^<]*)<\/text>/g
+  for (const s of ['needsYou', 'failed', 'both', 'sessionNeed', 'sessionNeedCrew'] as const) for (let columns = 24; columns <= 52; columns++) {
+    const t = paneTree(paneViewOf(s, { columns }))
+    for (const k of keys(t).filter(x => /^row-|^session$/.test(x))) {
+      const e = find(t, k)!
+      if (!src(e).includes('class="needTint"')) continue
+      const ts = [...src(e).matchAll(TEXT)].map(([, x = '', y = '', size = '', , wt, end, s = '']) => ({ x: +x, y: +y, w: textWidth(unescape(s), +size, wt ? 600 : 400), end: !!end }))
+      // Texts whose lines overlap: baselines under 10 px apart.
+      for (const r of ts.filter(x => x.end)) for (const l of ts.filter(x => !x.end && Math.abs(x.y - r.y) < 10))
+        expect(`${s} ${columns} ${k} y${l.y}/${r.y}: ${r.x - r.w - (l.x + l.w) >= 16}`).toBe(`${s} ${columns} ${k} y${l.y}/${r.y}: true`)
+    }
+  }
 })
 
 test('pane: a waiting helper keeps "waiting Nm" where its title fits the row, however long its question', () => {
@@ -607,7 +751,15 @@ test('pane: an unknown family reads as its word, whole, at 28 columns', () => {
   for (const k of rowKeys(t)) { const w = words(find(t, k)); expect([k, w.includes(m.short) || w.includes(m.name)]).toEqual([k, true]) }
 })
 
-test('pane: the model takes nothing from titles, tags or activity', () => {
+// The words of an alert row's image with its tooltip left out, and how many characters a cut took from them.
+const drawnWords = (s: string) => wordsOf(s.replace(/<title>.*?<\/title>/g, ''))
+const taken = (was: string, now: string) => {
+  let p = 0, q = 0
+  while (p < was.length && was[p] === now[p]) p++
+  while (q < was.length - p && q < now.length - p && was[was.length - 1 - q] === now[now.length - 1 - q]) q++
+  return { lost: [...was.slice(p, was.length - q)].length, added: now.slice(p, now.length - q) }
+}
+test('pane: the model takes nothing from titles, tags or activity; an alert row\'s why gives it at most a few characters', () => {
   const cases: [Parameters<typeof paneViewOf>[0], number[]][] = [['hydra', [28, 30, 52]], ['nestedHelper', [28, 30, 52]],
     ['both', [28, 30, 32, 33, 46, 47, 52]], ['failed', [32, 33, 46, 47]], ['helperNeedsYou', [46, 47, 52]]]
   for (const [s, widths] of cases) for (const columns of widths) {
@@ -617,7 +769,11 @@ test('pane: the model takes nothing from titles, tags or activity', () => {
       // The image's words with its one model line taken out: the muted 10px text holding the name or the word.
       const line = new RegExp(`<text [^>]*class="muted" font-size="10"[^>]*>(${[m.name, m.short].map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})</text>`)
       const e = find(t, k)!, s0 = src(e), cut = s0.replace(line, '')
-      expect([s, columns, k, cut !== s0, wordsOf(cut)]).toEqual([s, columns, k, true, words(find(bare, k))])
+      expect([s, columns, k, cut !== s0]).toEqual([s, columns, k, true])
+      if (!s0.includes('needTint')) { expect([s, columns, k, wordsOf(cut)]).toEqual([s, columns, k, words(find(bare, k))]); continue }
+      // An alert row's why or reason, at its cut, gives up at most 5 characters to the name, and gains only the ellipsis.
+      const { lost, added } = taken(drawnWords(src(find(bare, k))), drawnWords(cut))
+      expect([s, columns, k, lost <= 5, added.replace('…', '')]).toEqual([s, columns, k, true, ''])
     }
   }
 })
@@ -674,10 +830,10 @@ test('pane: an alert row and the drawer name the model in their alt, the state a
   expect(alt(find(d, 'drawer-imp'))).toMatch(/^savvy-progress implement log, Sonnet 5\.5/)
 })
 
-test('pane: an alert helper sizes its column on the word; the name shows only where that column holds it', () => {
+test('pane: a waiting helper sizes its column on the word, a failed one on the word and the model\'s full name', () => {
   const wait = paneTree(open(paneViewOf('helperNeedsYou', { columns: 52 }))), fail = paneTree(open(paneViewOf('both', { columns: 52 })))
   expect(words(find(wait, 'helper-k1'))).toMatch(/waiting 1m Haiku 5\.5$/)   // "waiting 1m" is wider than the name
-  expect(words(find(fail, 'helper-k2'))).toMatch(/failed Haiku$/)            // "failed" is not
+  expect(words(find(fail, 'helper-k2'))).toMatch(/failed Haiku 5\.5$/)        // "failed" is not: the column opens to the name
   // A long name never costs a waiting helper its question.
   const long = (m: string) => words(find(paneTree(setModel(open(paneViewOf('helperNeedsYou', { columns: 40 })), () => m)), 'helper-k1'))
   expect(long('claude-opus-4-6-thinking').replace(/ Opus( 4\.6 thinking)?$/, '')).toBe(long('opus').replace(/ Opus$/, ''))
@@ -691,6 +847,53 @@ test('pane: a long ended title never runs under its model', () => {
     const tw = textWidth(unescape(/<text x="38"[^>]*>([^<]*)<\/text>/.exec(s0)![1]), 12)
     const mline = /<text x="([\d.]+)" y="26"[^>]*>([^<]*)<\/text>/.exec(s0)!
     expect([model, columns, 38 + tw <= +mline[1] - textWidth(mline[2], 10) - 4]).toEqual([model, columns, true])
+  }
+})
+
+test('pane: an ended title gives a model\'s full name at most a few characters more than its one word takes', () => {
+  const title = 'docs pass and a rather longer title than most', kept = (s: string) => [...s.replace(/…$/, '')].length
+  const endedTitle = (model: string, columns: number) => {
+    const v = paneViewOf('endedOpen', { columns }), crew = { ...v.crew, ended: v.crew.ended.map(a => ({ ...a, title, model })) }
+    return unescape(/<text x="38"[^>]*>([^<]*)<\/text>/.exec(src(find(paneTree({ ...v, crew }), `ended-${crew.ended[0]!.id}`)))?.[1] ?? '')
+  }
+  for (const model of ['claude-opus-4-6-thinking', 'claude-sonnet-5-5']) for (let columns = 20; columns <= 64; columns++)
+    expect(`${model} ${columns} ${kept(endedTitle(model, columns)) >= kept(endedTitle('opus', columns)) - 5}`).toBe(`${model} ${columns} true`)
+})
+
+test('pane: a failed helper drawing its model\'s one word keeps the reason it has with that word alone', () => {
+  const drawn = (model: string, columns: number) => {
+    const e = find(paneTree(setModel(open(paneViewOf('both', { columns })), () => model)), 'helper-k2')!
+    return { model: /class="muted" font-size="10" text-anchor="end">([^<]*)</.exec(src(e))?.[1], words: drawnWords(src(e)).replace(/ Opus( 4\.6 thinking)?$/, '') }
+  }
+  for (let columns = 20; columns <= 64; columns++) {
+    const long = drawn('claude-opus-4-6-thinking', columns)
+    if (long.model === 'Opus') expect(`${columns} ${long.words}`).toBe(`${columns} ${drawn('opus', columns).words}`)
+  }
+})
+
+// An alert row's or a failed helper's drawn words without its model line, with every run on `model`; `reason` replaces k2's.
+const withoutModel = (fixture: Parameters<typeof paneViewOf>[0], key: string, model: string, columns: number, reason?: string) => {
+  const v = setModel(open(paneViewOf(fixture, { columns })), () => model), k2 = (a: CrewAgent): CrewAgent => ({ ...a, ...(a.id === 'k2' && reason ? { reason } : {}), helpers: a.helpers.map(k2) })
+  const s = src(find(paneTree({ ...v, crew: { ...v.crew, agents: v.crew.agents.map(k2) } }), key))
+  return drawnWords(s.replace(/<text [^>]*class="muted" font-size="10"[^>]*>[^<]*<\/text>/, ''))
+}
+
+test('pane: an alert row\'s why gives a long model name at most a few characters more than its one word takes', () => {
+  // At 37 columns the full "Opus 4.6 thinking" would cut the question to "…in this PR, or af…": the row keeps it whole.
+  expect(withoutModel('both', 'row-pln', 'claude-opus-4-6-thinking', 37)).toContain('Ship the release notes in this PR, or after it?')
+  for (const [f, key] of [['needsYou', 'row-e2e'], ['failed', 'row-e2e'], ['both', 'row-pln'], ['both', 'row-e2e']] as const) for (let columns = 20; columns <= 64; columns++) {
+    const { lost } = taken(withoutModel(f, key, 'opus', columns), withoutModel(f, key, 'claude-opus-4-6-thinking', columns))
+    expect(`${f} ${key} ${columns} ${lost <= 5}`).toBe(`${f} ${key} ${columns} true`)
+  }
+})
+
+test('pane: a failed helper\'s reason gives a long model name at most a few characters more than its one word takes', () => {
+  const reason = 'Release notes build failed: the changelog step found no tag to diff against'
+  // At 38 columns the full "Opus 4.6 thinking" would cut the reason to "Release notes build f…".
+  expect(withoutModel('both', 'helper-k2', 'claude-opus-4-6-thinking', 38, reason)).toContain('Release notes build failed: the…')
+  for (let columns = 20; columns <= 64; columns++) {
+    const { lost } = taken(withoutModel('both', 'helper-k2', 'opus', columns, reason), withoutModel('both', 'helper-k2', 'claude-opus-4-6-thinking', columns, reason))
+    expect(`${columns} ${lost <= 5}`).toBe(`${columns} true`)
   }
 })
 
