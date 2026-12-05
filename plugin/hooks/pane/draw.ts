@@ -205,6 +205,9 @@ const section = (item: Extract<PaneItem, { kind: 'section' }>, W: number): El =>
 
 const ringArt = (W: number, h: number) =>
   `<style>.ring{opacity:0;animation:ring ${MOTION.beat} infinite}@keyframes ring{50%{opacity:1}}</style><rect x="1" y="1" width="${n(W - 2)}" height="${h - 2}" rx="7" fill="none" class="s-ring60 ring" stroke-width="2"/>`
+// A needs-you row's still outline, under the beat's ring: in either theme, ringed or not, it sets the row apart from a
+// failed one on the same tint.
+const needOutline = (W: number, h: number) => `<rect x="1" y="1" width="${n(W - 2)}" height="${h - 2}" rx="7" fill="none" class="s-ring60" stroke-width="1.5"/>`
 // A needs-you or failed row: one image, so the ring is one drawing with one clock.
 const alertRow = (a: CrewAgent, ring: boolean, open: boolean, W: number, now: number): El => {
   const need = a.state === 'need', h = SIZE.needRow, rx = W - PAD - CHEV - GAP, title = clean(a.title, 60), age = waiting(a, now), after = `after ${elapsed(a, now)}`
@@ -219,7 +222,7 @@ const alertRow = (a: CrewAgent, ring: boolean, open: boolean, W: number, now: nu
   const read = need
     ? text(rx, 24, 'er', 13, col.brief ? age : `waiting ${age}`, { weight: 600, anchor: 'end' }) + blocks(rx, 32, a.stepDone, a.stepTotal, 'er')
     : text(rx, 20, 'er', 13, 'failed', { weight: 600, anchor: 'end' }) + (col.brief ? '' : text(rx, 36, 'fg', 12, after, { anchor: 'end' })) + blocks(rx, 42, a.stepDone, a.stepTotal, 'er')
-  const body = `<rect x="0" y="0" width="${n(W)}" height="${h}" rx="8" class="needTint"/>${ring ? ringArt(W, h) : ''}`
+  const body = `<rect x="0" y="0" width="${n(W)}" height="${h}" rx="8" class="needTint"/>${need ? needOutline(W, h) : ''}${ring ? ringArt(W, h) : ''}`
     + text(CRAB + GAP, 19, 'fg', 13, fit(title, textW, 13, 600), { weight: 600 }) + tag(CRAB + GAP, 37, a.role, 'er')
     + withTip(msg, lines.filter(Boolean).join(' ') !== msg, lines.map((l, i) => (l ? text(i ? CRAB + GAP : x, 37 + i * 16, 'er', 12, l, { weight: 600 }) : '')).join('')) + read + chevron(W - PAD - 14, 25, 12, open)
     + modelLine(rx, need ? 52 : 58, modelText(a, modelRoom(col.read, rx, CRAB + GAP + (lines[1] ? textWidth(lines[1], 12, 600) : 0))))
@@ -236,7 +239,7 @@ const sessionRow = (item: Extract<PaneItem, { kind: 'session' }>, W: number, now
   const titleW = textWidth('Claude', 13, 600), start = textWidth([...msg].slice(0, 2 * MIN_CUT).join(''), 12, 600)
   const col = alertColumn(r => titleW <= room(r) && start <= room(r), READ, textWidth(`waiting ${age}`, 13, 600), textWidth(age, 13, 600))
   const textW = room(col.read), lines = whyLines(msg, textW, textW)
-  const body = `<rect x="0" y="0" width="${n(W)}" height="${h}" rx="8" class="needTint"/>${item.ring ? ringArt(W, h) : ''}`
+  const body = `<rect x="0" y="0" width="${n(W)}" height="${h}" rx="8" class="needTint"/>${needOutline(W, h)}${item.ring ? ringArt(W, h) : ''}`
     + text(CRAB + GAP, 19, 'fg', 13, fit('Claude', textW, 13, 600), { weight: 600 })
     + withTip(msg, lines.filter(Boolean).join(' ') !== msg, lines.map((l, i) => (l ? text(CRAB + GAP, 37 + i * 16, 'er', 12, l, { weight: 600 }) : '')).join(''))
     + text(rx, 24, 'er', 13, col.brief ? age : `waiting ${age}`, { weight: 600, anchor: 'end' })

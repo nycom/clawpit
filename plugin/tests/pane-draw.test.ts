@@ -5,7 +5,7 @@ import { ENGINE_MAX, HOST_MAX } from '../hooks/pane/layout'
 import { pickLoops } from '../hooks/loops'
 import { fmtCost, modelLabel, textWidth } from '../hooks/text'
 import { helpersOf } from '../hooks/model'
-import { FONT, MONO } from '../hooks/tokens'
+import { FONT, MONO, TOKENS } from '../hooks/tokens'
 import { NOW } from './fixtures/states'
 import { paneLoopCount, paneViewOf } from './build-pane'
 
@@ -55,6 +55,18 @@ test('pane: a needs-you row is one looping client 62px tall; only the ring id ri
   const t2 = paneTree({ ...two, crew: { ...two.crew, counts: { ...two.crew.counts, need: 2 } } })
   expect(src(find(t2, 'row-e2e'))).toContain('infinite'); expect(src(find(t2, 'row-e2x'))).not.toContain('animation')
   expect(words(find(t2, 'row-e2x'))).toContain('Postgres or SQLite for the fixture?')
+})
+
+test('pane: a needs-you row carries a still outline in both themes, ringed or not; a failed row has none', () => {
+  const OUTLINE = /<rect x="1" y="1" width="[\d.]+" height="60" rx="7" fill="none" class="s-ring60" stroke-width="1\.5"\/>/
+  const v = paneViewOf('both', { columns: 40 })
+  for (const still of [false, true]) {
+    const t = paneTree({ ...v, still, loops: still ? { ...v.loops, ring: null } : v.loops })
+    expect(src(find(t, 'row-pln'))).toMatch(OUTLINE); expect(src(find(t, 'row-e2e'))).not.toContain('s-ring60')
+  }
+  expect(src(find(paneTree(paneViewOf('sessionNeed', { columns: 40 })), 'session'))).toMatch(OUTLINE)
+  // The stroke is a token with a light and a dark value, so light mode draws it as dark does.
+  expect(src(find(paneTree(v), 'row-pln'))).toContain(`.s-ring60{stroke:${TOKENS.ring60.light}}`)
 })
 
 test('pane: a failed row has no ring, says failed and after m:ss, and shows the reason', () => {
