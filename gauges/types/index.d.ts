@@ -82,8 +82,8 @@ export type SavvyFlow = { title: string; total: number; done: number; phase: 'pl
 
 /** clawpit's per-turn readings, kept in its own `readings` atom across a plugin reload; v: the shape's version; session and turns:
  *  the session id and the engine's count of its prompts ($.session.turns()) at the write, so a reload takes them back only in the
- *  same session with no prompt since (one clawpit did not see, while it was off). -1: the count could not be read. command: a
- *  slash command was submitted at that count, so its own row (counted where the engine keeps it as a user row) may follow. */
+ *  same session with no prompt since (one clawpit did not see, while it was off). -1: the count could not be read. command:
+ *  /reload-plugins was submitted at that count, so its own row (counted where the engine keeps it as a user row) may follow. */
 export type Readings = { v: 1; session: string; turns: number; command?: true; turn: { turn: TurnStat | null; cost0: number | null; session: SessionStat; idleSince: number | null }
   tests: TestStat | null; ctxHistory: number[]; logs: Record<string, LogLine[]> }
 

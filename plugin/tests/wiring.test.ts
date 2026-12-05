@@ -715,7 +715,7 @@ test('wiring: kept readings with no slash command after them are not taken back 
 // a reload reads one more than the last write. Its submit, seen before the reload runs, marks the readings to allow that row.
 const RELOAD = { text: '/reload-plugins', command: { name: 'reload-plugins', args: '' }, origin: { kind: 'composer' }, wait: false }
 
-test('wiring: a slash command submit marks the readings at the count before its own row, until the count moves on', async ($, on) => {
+test('wiring: a /reload-plugins submit marks the readings at the count before its own row, until the count moves on', async ($, on) => {
   const w = setup(on)
   on('prompt.submit', (_$, e) => ({ text: e.text }))
   await start($)
@@ -729,6 +729,17 @@ test('wiring: a slash command submit marks the readings at the count before its 
   w.prompts.n = 4
   await $.session.measure({ changed: ['context'] } as never)
   expect(w.last('readings')).toMatchObject({ turns: 4 })
+  expect((w.last('readings') as { command?: true }).command).toBeUndefined()
+})
+
+test('wiring: another slash command submit leaves the readings unmarked', async ($, on) => {
+  const w = setup(on)
+  on('prompt.submit', (_$, e) => ({ text: e.text }))
+  await start($)
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  await done($, undefined)
+  await $.prompt.submit({ ...RELOAD, text: '/plugin', command: { name: 'plugin', args: '' } } as never)
+  await $.session.measure({ changed: ['context'] } as never)
   expect((w.last('readings') as { command?: true }).command).toBeUndefined()
 })
 
