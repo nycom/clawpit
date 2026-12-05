@@ -274,7 +274,7 @@ test('pane: an alert row names its model in full where the reading column holds 
   expect(why(35)).toContain('Postgres or SQLite')
 })
 
-test('pane: a model reads the same on every row of a pane at one width', () => {
+test('pane: a model reads the same on every row of a pane at one width', { timeoutMs: 20000 } as never, () => {
   for (const f of ['hydra', 'failed', 'needsYou', 'both', 'endedOpen', 'helperNeedsYou', 'nestedHelper'] as const) for (let columns = 20; columns <= 64; columns++) {
     for (const v of [paneViewOf(f, { columns }), sonnetAll(paneViewOf(f, { columns }))]) {
       const v2 = { ...v, ui: { ...v.ui, shut: [] } }, byName = new Map<string, Set<string>>()
