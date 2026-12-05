@@ -110,7 +110,7 @@ scripts/leak-check.sh, preview.sh    existing
 | `ui` | `Ui` | Client presses (`view` by the `costs` and `crew` presses), pane open/close, `session.start` (restores `size` from `$.store`) | panel, pane |
 | `tick` | `number` | 1 Hz while a main turn or any agent runs; once a minute while a tests column, an armed failed chip or a limit column is on screen; never otherwise | panel, pane |
 | `idleSince` | `number \| null` | main `turn.complete` sets it, main `turn.start` clears it | failed-chip arming |
-| `readings` | `Readings \| null` | With each `stats` write; nulled on a reset (`/clear`, `/resume`, a new session). Stamped with the session id and the engine's prompt count, `$.session.turns()` (added 2026-12-05) | clawpit itself, at a reload's first boot: taken back only for the same session with no prompt since the write |
+| `readings` | `Readings \| null` | With each `stats` write; nulled on a reset (`/clear`, `/resume`, a new session). Stamped with the session id and the engine's prompt count, `$.session.turns()` (added 2026-12-05); rewritten at a slash command's `prompt.submit`, marked `command` while the count still reads as then | clawpit itself, at a reload's first boot: taken back only for the same session with no prompt since the write: the count as written, or one more when marked, since the engine may count `/reload-plugins`' own row (amended 2026-12-05) |
 
 ### Read from savvy-progress (`plugin: 'savvy-progress'`)
 

@@ -703,6 +703,55 @@ test('wiring: kept readings are not taken back when the session had prompts sinc
   expect((w.last('stats') as { tests: unknown }).tests).toBeNull()
 })
 
+test('wiring: kept readings with no slash command after them are not taken back at one prompt more', async ($, on) => {
+  const w = setup(on)
+  keep(on, w)
+  w.prompts.n = 4
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  expect((w.last('stats') as { session: { turns: number } }).session.turns).toBe(0)
+})
+
+// /reload-plugins is itself a slash command: where the engine keeps its row as a user row, $.session.turns() counts it, so
+// a reload reads one more than the last write. Its submit, seen before the reload runs, marks the readings to allow that row.
+const RELOAD = { text: '/reload-plugins', command: { name: 'reload-plugins', args: '' }, origin: { kind: 'composer' }, wait: false }
+
+test('wiring: a slash command submit marks the readings at the count before its own row, until the count moves on', async ($, on) => {
+  const w = setup(on)
+  on('prompt.submit', (_$, e) => ({ text: e.text }))
+  await start($)
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  await done($, undefined)
+  expect((w.last('readings') as { command?: true }).command).toBeUndefined()
+  await $.prompt.submit(RELOAD as never)
+  expect(w.last('readings')).toMatchObject({ turns: 3, command: true, turn: { session: { turns: 1 } } })
+  await $.session.measure({ changed: ['context'] } as never)
+  expect((w.last('readings') as { command?: true }).command).toBe(true)   // its row not counted yet: the mark stays
+  w.prompts.n = 4
+  await $.session.measure({ changed: ['context'] } as never)
+  expect(w.last('readings')).toMatchObject({ turns: 4 })
+  expect((w.last('readings') as { command?: true }).command).toBeUndefined()
+})
+
+test('wiring: a reload whose own command row the engine counts takes the turn, the tests and the step logs back', async ($, on) => {
+  const w = setup(on)
+  keep(on, w, { ...KEPT, command: true }, [{ id: 'w1', type: 'implementer', description: 'fix the cache', model: 'claude-opus-5-5', status: 'running',
+    startedAt: T0 - 9000, contextTokens: 0, contextMax: 200_000, costUsd: 0 }])
+  w.prompts.n = 4   // the /reload-plugins row
+  await $.session.measure({ changed: ['context'] } as never)
+  const s = w.last('stats') as { tests: unknown; session: { turns: number } }
+  expect([s.session.turns, s.tests]).toEqual([3, KEPT.tests])
+  expect((w.last('readings') as R).logs).toEqual({ w1: [LOG] })
+})
+
+test('wiring: a prompt beside the reload command row still drops the kept readings', async ($, on) => {
+  const w = setup(on)
+  keep(on, w, { ...KEPT, command: true })
+  w.prompts.n = 5   // the command row and a prompt clawpit never saw
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  expect((w.last('stats') as { session: { turns: number } }).session.turns).toBe(0)
+  expect((w.last('stats') as { tests: unknown }).tests).toBeNull()
+})
+
 test('wiring: a reload hours after the last turn, with no prompt since, still takes the readings back', async ($, on) => {
   const w = setup(on)
   keep(on, w)
