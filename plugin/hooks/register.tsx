@@ -20,7 +20,7 @@ import { MOTION } from './tokens'
 import { OFFER_FROM, OFFER_NOTE, listFailed, notSavedOf, offersOf, questionsOf, resultOf, writesOf, type Answer } from './setup'
 import { faultsOf } from './faults'
 import { contractReader } from './contract'
-import { noPromptSince, readingsFor, readingsOf } from './readings'
+import { readingsFor, readingsOf } from './readings'
 
 // Wiring only: the atoms, the observers that feed the trackers, the render hooks, the Client presses, and `view`.
 
@@ -75,7 +75,6 @@ type Mem = {
   bgShown: boolean                                // a background row reads a clock in minutes: running, or a wakeup's countdown
   stopped: Map<string, number>                    // background ids stopped from the pane, with the start they were stopped at
   promptAt: number                                // the person's last prompt: a failed background row shows until the next one
-  commandAt: number | null                        // the engine's prompt count at the last /reload-plugins submit; its own row may follow
   stopping: Set<string>                           // background row hashes whose Stop call is running
   bgLatest: BgRow[]                               // savvy's background rows as its last write, from the observer or boot
   ticker: Timer | null
@@ -94,7 +93,7 @@ type Mem = {
 }
 export const fresh = (): Mem => ({
   facts: emptyFacts(), logs: {}, seen: [], parents: {}, spawns: {}, history: {}, recorded: new Set(), turn: emptyTurn(), tests: null,
-  ctx: {}, ctxHistory: [], limits: [], settles: {}, planSince: null, needShown: false, bgShown: false, stopped: new Map(), promptAt: 0, commandAt: null,
+  ctx: {}, ctxHistory: [], limits: [], settles: {}, planSince: null, needShown: false, bgShown: false, stopped: new Map(), promptAt: 0,
   stopping: new Set(), bgLatest: [], ticker: null, period: 0, wake: null, restore: false, paneAsked: false, benchReg: null, setupReg: null,
   bench: null, offers: [], showCost: true, hour12: false, savvyRows: true, refused: new Set(),
 })
@@ -139,10 +138,9 @@ const writeStats = async ($: EngineInterface) => {
   // A failed readings write costs only the next reload's figures, so it must not stop the tick that follows a stats write.
   try { await writeReadings($) } catch (err) { fault('readings write', err) }
 }
-// Marked while the count still reads as at the last /reload-plugins submit: that command's row may come next.
 const writeReadings = async ($: EngineInterface) => {
   const sid = await $.session.id(), n = await promptsOf($)
-  await update($, readings, () => readingsFor(sid, n, mem.commandAt === n, mem.turn, mem.tests, mem.ctxHistory, mem.logs, mem.seen))
+  await update($, readings, () => readingsFor(sid, n, mem.turn, mem.tests, mem.ctxHistory, mem.logs, mem.seen))
 }
 // The engine's count of the session's prompts; -1 where it cannot say, so a write and a reload that both cannot still match.
 const promptsOf = async ($: EngineInterface) => { try { return await $.session.turns() } catch { return -1 } }
@@ -291,7 +289,7 @@ const boot = ($: EngineInterface) => (booted ??= (async () => {
     const g = gen
     try {
       const r = readingsOf(await read($, readings)), sid = await $.session.id(), n = await promptsOf($)
-      if (r && g === gen && r.session === sid && noPromptSince(r, n)) ({ turn: mem.turn, tests: mem.tests, ctxHistory: mem.ctxHistory, logs: mem.logs } = r)
+      if (r && g === gen && r.session === sid && r.turns === n) ({ turn: mem.turn, tests: mem.tests, ctxHistory: mem.ctxHistory, logs: mem.logs } = r)
     } catch (err) { fault('boot: readings', err) }
   }
   try { takeUsage(await $.session.usage({ breakdown: 'summary' })); await writeStats($) } catch (err) { fault('boot: usage', err) }
@@ -549,8 +547,6 @@ export const register: Register = (on, options) => {
   // The person's own prompt, typed or from the phone (savvy's set), ends the failed background rows' showing; notifications,
   // schedules and peers do not. After a reload it is 0, so a row that failed before it shows again until the next prompt.
   on('prompt.submit', async ($, e, next) => {
-    // /reload-plugins marks the readings before it runs, so the reload allows for its own row; no other command marks them.
-    try { if (e.command?.name === 'reload-plugins') { await boot($); const n = await promptsOf($); mem.commandAt = n; await writeReadings($) } } catch (err) { fault('prompt.submit: command', err) }
     try {
       if (e.origin.kind === 'composer' || e.origin.kind === 'bridge') {
         await boot($)
