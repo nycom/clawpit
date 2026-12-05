@@ -7,11 +7,11 @@ import { moving, nextSize, parseSize, settle } from './panel/fold'
 import { panelTree, type PanelView } from './panel/draw'
 import type { El } from './draw'
 import { benchTree, paneTree, type PaneView } from './pane/draw'
-import { emptyFacts, isEdit, linesOf, onThink, onTool } from './track/activity'
+import { emptyFacts, isEdit, linesOf, onThink, onTool, type Facts } from './track/activity'
 import { diff, type Logs } from './track/steplog'
 import { parseTests } from './track/tests'
 import { STAGES, estimate, keysOf, record, usually, type History } from './track/eta'
-import { emptyTurn, IDLE_ARM_MS, isArmed, onComplete, onCost, onLines, onStart, tokensOf } from './track/turn'
+import { emptyTurn, IDLE_ARM_MS, isArmed, onComplete, onCost, onLines, onStart, tokensOf, type TurnState } from './track/turn'
 import { paceOf } from './track/pace'
 import { contextOf, pushTurn, type CtxInput } from './track/context'
 import { codeOf } from './track/code'
@@ -55,66 +55,73 @@ const stageWords = async ($: EngineInterface): Promise<readonly string[]> => {
 }
 
 // Module memory: facts that change per tool call never touch an atom; the tick repaints them.
-let facts = emptyFacts()
-let logs: Logs = {}
-let seen: SavvyRun[] = []                       // savvy's agents as last written, for the step-log diff
-let parents: Record<string, string> = {}
-let spawns: Record<string, { type: string; model: string; description: string }> = {}
-let history: History = {}
-let recorded = new Set<string>()                // agents whose first turn has ended
-let turn = emptyTurn()
-let tests: TestStat | null = null
-let ctx: CtxInput = {}
-let ctxHistory: number[] = []
-let limits: SessionRateLimit[] = []
-let settles: Record<string, Settle> = {}
-let planSince: number | null = null            // when the plan bar first showed
-let needShown = false                           // savvy's need atom holds a need: its age reads in minutes
-let bgShown = false                             // a background row reads a clock in minutes: running, or a wakeup's countdown
-let stopped = new Map<string, number>()         // background ids stopped from the pane, with the start they were stopped at
-let promptAt = 0                                // the person's last prompt: a failed background row shows until the next one
-let stopping = new Set<string>()                // background row hashes whose Stop call is running
-let bgLatest: BgRow[] = []                      // savvy's background rows as its last write, from the observer or boot
-let ticker: Timer | null = null
-let period = 0
-let wake: Timer | null = null
+// Per conversation: a reset (session.start, /clear, /resume) replaces the whole object, so a field added here cannot outlive one.
+type Mem = {
+  facts: Facts
+  logs: Logs
+  seen: SavvyRun[]                                // savvy's agents as last written, for the step-log diff
+  parents: Record<string, string>
+  spawns: Record<string, { type: string; model: string; description: string }>
+  history: History
+  recorded: Set<string>                           // agents whose first turn has ended
+  turn: TurnState
+  tests: TestStat | null
+  ctx: CtxInput
+  ctxHistory: number[]
+  limits: SessionRateLimit[]
+  settles: Record<string, Settle>
+  planSince: number | null                        // when the plan bar first showed
+  needShown: boolean                              // savvy's need atom holds a need: its age reads in minutes
+  bgShown: boolean                                // a background row reads a clock in minutes: running, or a wakeup's countdown
+  stopped: Map<string, number>                    // background ids stopped from the pane, with the start they were stopped at
+  promptAt: number                                // the person's last prompt: a failed background row shows until the next one
+  stopping: Set<string>                           // background row hashes whose Stop call is running
+  bgLatest: BgRow[]                               // savvy's background rows as its last write, from the observer or boot
+  ticker: Timer | null
+  period: number
+  wake: Timer | null
+  restore: boolean                                // this load has not taken the kept readings back yet; a reset drops them
+  paneAsked: boolean                              // the pane opened by itself this session
+  benchReg: Promise<unknown> | null
+  setupReg: Promise<unknown> | null
+  bench: { count: number; eased: boolean } | null
+  offers: Offer[]                                 // the /config rows still to ask about once; the pane shows the first
+  showCost: boolean                               // false when the savvy-progress showCost row reads false; a missing row shows
+  hour12: boolean                                 // clock times in 12 h: Claude Code's timeFormat row, else the OS locale's hour cycle
+  savvyRows: boolean                              // /config lists a savvy-progress row; true until the list says otherwise
+  refused: Set<string>                            // keys a write was refused for, kept in the store as offerRefused:<key>
+}
+export const fresh = (): Mem => ({
+  facts: emptyFacts(), logs: {}, seen: [], parents: {}, spawns: {}, history: {}, recorded: new Set(), turn: emptyTurn(), tests: null,
+  ctx: {}, ctxHistory: [], limits: [], settles: {}, planSince: null, needShown: false, bgShown: false, stopped: new Map(), promptAt: 0,
+  stopping: new Set(), bgLatest: [], ticker: null, period: 0, wake: null, restore: false, paneAsked: false, benchReg: null, setupReg: null,
+  bench: null, offers: [], showCost: true, hour12: false, savvyRows: true, refused: new Set(),
+})
+let mem = fresh()
+// Outside the object: register sets them, a reset clears `booted` itself, and `gen` counts resets.
 let booted: Promise<void> | null = null
-let restore = false                             // this load has not taken the kept readings back yet; a reset drops them
 let gen = 0                                     // counts resets: a restore read across one is dropped
-let paneAsked = false                           // the pane opened by itself this session
 let benchOn = false                             // the `bench` setting, read at each load: /clawpit-bench is registered
-let benchReg: Promise<unknown> | null = null
-let setupReg: Promise<unknown> | null = null
 let animations = true                           // the `animations` setting, read at each load: off draws nothing that moves
-let bench: { count: number; eased: boolean } | null = null
-let offers: Offer[] = []                       // the /config rows still to ask about once; the pane shows the first
-let showCost = true                             // false when the savvy-progress showCost row reads false; a missing row shows
-let hour12 = false                              // clock times in 12 h: Claude Code's timeFormat row, else the OS locale's hour cycle
-let savvyRows = true                            // /config lists a savvy-progress row; true until the list says otherwise
-let refused = new Set<string>()                 // keys a write was refused for, kept in the store as offerRefused:<key>
 
 // The engine blanks Clients past 100,000 characters; one bench crab's props are about 1,750.
 const BENCH_MAX = 48
 
-const reset = () => {
-  facts = emptyFacts(); logs = {}; seen = []; parents = {}; spawns = {}; history = {}; recorded = new Set()
-  turn = emptyTurn(); tests = null; ctx = {}; ctxHistory = []; limits = []; settles = {}; planSince = null; needShown = false
-  bgShown = false; stopped = new Map(); promptAt = 0; stopping = new Set(); bgLatest = []
-  ticker?.cancel(); ticker = null; period = 0; wake?.cancel(); wake = null; paneAsked = false; benchReg = null; setupReg = null; bench = null
-  offers = []; refused = new Set(); showCost = true; hour12 = false; savvyRows = true; restore = false; gen++
-}
+const reset = () => { mem.ticker?.cancel(); mem.wake?.cancel(); mem = fresh(); booted = null; gen++ }
+// What a test reads to check a reset, and only that.
+export const memory = (): Mem => mem
 
 const usdOf = (u: { cost?: { usd: number } }) => u.cost?.usd ?? null
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter(x => x !== id) : [...list, id])
 
 const statsOf = (now: number, code: Stats['code']): Stats =>
-  ({ context: contextOf(ctx, ctxHistory), limits: paceOf(limits, now), turn: turn.turn, tests, session: turn.session, code })
+  ({ context: contextOf(mem.ctx, mem.ctxHistory), limits: paceOf(mem.limits, now), turn: mem.turn.turn, tests: mem.tests, session: mem.turn.session, code })
 
 const takeUsage = (u: { context: { percent?: number; breakdown?: CtxInput['breakdown'] }; rateLimits: SessionRateLimit[]; cost?: { usd: number } }) => {
-  ctx = { percent: u.context.percent, breakdown: u.context.breakdown }
-  limits = u.rateLimits
-  turn = onCost(turn, usdOf(u))
+  mem.ctx = { percent: u.context.percent, breakdown: u.context.breakdown }
+  mem.limits = u.rateLimits
+  mem.turn = onCost(mem.turn, usdOf(u))
 }
 
 // The usage figures the panel draws. A measure that names only others (promptCache moves on nearly every request since
@@ -128,7 +135,7 @@ const writeStats = async ($: EngineInterface) => {
   const v = statsOf(await $.clock.now(), null)
   await update($, stats, () => v)
   // A failed readings write costs only the next reload's figures, so it must not stop the tick that follows a stats write.
-  try { const sid = await $.session.id(), n = await promptsOf($); await update($, readings, () => readingsFor(sid, n, turn, tests, ctxHistory, logs, seen)) } catch (err) { fault('readings write', err) }
+  try { const sid = await $.session.id(), n = await promptsOf($); await update($, readings, () => readingsFor(sid, n, mem.turn, mem.tests, mem.ctxHistory, mem.logs, mem.seen)) } catch (err) { fault('readings write', err) }
 }
 // The engine's count of the session's prompts; -1 where it cannot say, so a write and a reload that both cannot still match.
 const promptsOf = async ($: EngineInterface) => { try { return await $.session.turns() } catch { return -1 } }
@@ -136,8 +143,8 @@ const promptsOf = async ($: EngineInterface) => { try { return await $.session.t
 // The tick (design §4): 1 Hz while a main turn or an agent runs; once a minute while tests, a limit, an armed failed run or a session need is shown.
 // shortcut: "on screen" is read as "present"; the render hooks know the fitted columns, so pass them in if idle minute ticks show up.
 const periodOf = (now: number) =>
-  turn.turn || seen.some(r => r.status === 'running') ? 1000
-    : tests || paceOf(limits, now).length || (isArmed(turn, now) && seen.some(r => r.status === 'failed' && r.heldDone)) || needShown || bgShown ? 60_000 : 0
+  mem.turn.turn || mem.seen.some(r => r.status === 'running') ? 1000
+    : mem.tests || paceOf(mem.limits, now).length || (isArmed(mem.turn, now) && mem.seen.some(r => r.status === 'failed' && r.heldDone)) || mem.needShown || mem.bgShown ? 60_000 : 0
 
 const writeTick = async ($: EngineInterface) => {
   try { const at = await $.clock.now(); await update($, tick, () => at); await retick($) } catch (err) { fault('tick', err) }
@@ -145,28 +152,28 @@ const writeTick = async ($: EngineInterface) => {
 
 const retick = async ($: EngineInterface) => {
   const p = periodOf(await $.clock.now())
-  if (p === period) return
-  ticker?.cancel()
-  period = p
-  ticker = p ? $.clock.every(p, () => void writeTick($)) : null
+  if (p === mem.period) return
+  mem.ticker?.cancel()
+  mem.period = p
+  mem.ticker = p ? $.clock.every(p, () => void writeTick($)) : null
 }
 
 const recordEta = async ($: EngineInterface, id: string, ms: number) => {
-  const run = (await read($, agents)).find(r => r.agentId === id || r.id === id) ?? spawns[id]
+  const run = (await read($, agents)).find(r => r.agentId === id || r.id === id) ?? mem.spawns[id]
   if (!run) return
   const keys = keysOf(run.type, run.model, run.description, await stageWords($))
-  history = record(history, keys, ms)
-  for (const k of keys) await $.store.set(`eta:${k}`, history[k])
+  mem.history = record(mem.history, keys, ms)
+  for (const k of keys) await $.store.set(`eta:${k}`, mem.history[k])
 }
 
 const loadStore = async ($: EngineInterface) => {
   const size = parseSize(await $.store.get('size'))
   await update($, ui, () => ({ ...UI0, size }))
   for (const k of await $.store.keys()) {
-    if (k.startsWith('offerRefused:')) refused.add(k.slice(13))
+    if (k.startsWith('offerRefused:')) mem.refused.add(k.slice(13))
     if (!k.startsWith('eta:')) continue
     const v = await $.store.get(k)
-    if (Array.isArray(v)) history[k.slice(4)] = v.filter((n): n is number => typeof n === 'number' && Number.isFinite(n)).slice(-20)
+    if (Array.isArray(v)) mem.history[k.slice(4)] = v.filter((n): n is number => typeof n === 'number' && Number.isFinite(n)).slice(-20)
   }
 }
 
@@ -179,27 +186,27 @@ const localeHour12 = () => {
 const readOffers = async ($: EngineInterface) => {
   try {
     const rows = await $.config.list()
-    showCost = rows.find(r => r.key === 'savvy-progress.showCost')?.value !== false
-    savvyRows = rows.some(r => r.key.startsWith('savvy-progress.'))
+    mem.showCost = rows.find(r => r.key === 'savvy-progress.showCost')?.value !== false
+    mem.savvyRows = rows.some(r => r.key.startsWith('savvy-progress.'))
     const tf = rows.find(r => r.key === 'timeFormat')?.value
-    hour12 = tf === '12-hour' ? true : tf === '24-hour' ? false : localeHour12()
-    offers = offersOf(rows.filter(r => !refused.has(r.key)))
-  } catch (err) { unlessAbsent('config list', err); offers = []; showCost = true; hour12 = localeHour12(); savvyRows = true }
+    mem.hour12 = tf === '12-hour' ? true : tf === '24-hour' ? false : localeHour12()
+    mem.offers = offersOf(rows.filter(r => !mem.refused.has(r.key)))
+  } catch (err) { unlessAbsent('config list', err); mem.offers = []; mem.showCost = true; mem.hour12 = localeHour12(); mem.savvyRows = true }
 }
 
 // A Yes or No press on the offer shown: written as if in /config. A refused or rejected write is said once and not asked again.
 let answering = false
 const answer = async ($: EngineInterface, yes: boolean) => {
-  const o = offers[0]
+  const o = mem.offers[0]
   if (!o || answering) return
   answering = true
   try { await saveOffer($, o, yes) } finally { answering = false }
 }
 const saveOffer = async ($: EngineInterface, o: Offer, yes: boolean) => {
-  offers = offers.slice(1)
+  mem.offers = mem.offers.slice(1)
   let deny: string | undefined
   try { ({ deny } = await $.config.set({ key: o.key, value: yes ? o.yes : o.no })) } catch (err) { deny = err instanceof Error ? err.message : String(err) }
-  if (deny !== undefined) { refused.add(o.key); await $.store.set(`offerRefused:${o.key}`, true) }
+  if (deny !== undefined) { mem.refused.add(o.key); await $.store.set(`offerRefused:${o.key}`, true) }
   await readOffers($)
   await writeTick($)
   $.ui.toast(deny === undefined ? `Saved. Change it any time in /config.${yes && OFFER_NOTE[o.key] ? ` ${OFFER_NOTE[o.key]}` : ''}` : `Not saved: ${clip(oneLine(deny), 200)}`)
@@ -223,9 +230,9 @@ const bgRows = async ($: EngineInterface): Promise<BgRow[]> => {
 // From an observer or a press, never a render: a stop counts only while its row lives at the start it was stopped at, and
 // the minute tick runs while a shown row reads a clock (a cron shows its schedule, no clock).
 const takeBackground = (rows: BgRow[]) => {
-  bgLatest = rows
-  stopped = new Map([...stopped].filter(([id, at]) => rows.some(r => r.id === id && isActiveBg(r) && r.startedAt === at)))
-  bgShown = bgVisible(rows, stopped, promptAt).some(r => r.state === 'running' || (r.state === 'scheduled' && r.nextAt !== undefined))
+  mem.bgLatest = rows
+  mem.stopped = new Map([...mem.stopped].filter(([id, at]) => rows.some(r => r.id === id && isActiveBg(r) && r.startedAt === at)))
+  mem.bgShown = bgVisible(rows, mem.stopped, mem.promptAt).some(r => r.state === 'running' || (r.state === 'scheduled' && r.nextAt !== undefined))
 }
 
 // One press stops it, no confirmation, as savvy's own Stop does: TaskStop for a shell or a monitor, CronDelete for a cron,
@@ -237,12 +244,12 @@ const takeBackground = (rows: BgRow[]) => {
 // (status: completed|failed|killed)", CronDelete "No scheduled job with id '…'".
 const GONE = /^(No (task found|scheduled job) with id\b|Task .+ is not running \(status: (completed|failed|killed)\))/i
 const stopBackground = async ($: EngineInterface, h: string) => {
-  if (stopping.has(h)) return
-  stopping.add(h)
-  try { await stopOne($, h) } finally { stopping.delete(h) }
+  if (mem.stopping.has(h)) return
+  mem.stopping.add(h)
+  try { await stopOne($, h) } finally { mem.stopping.delete(h) }
 }
 const stopOne = async ($: EngineInterface, h: string) => {
-  const t = bgVisible(await bgRows($), stopped, promptAt).find(r => r.h === h && isActiveBg(r))
+  const t = bgVisible(await bgRows($), mem.stopped, mem.promptAt).find(r => r.h === h && isActiveBg(r))
   if (!t) return
   const consent = `The user pressed Stop on the background ${t.kind} "${clip(t.title, 80)}" in the Agents pane.`
   const call = t.kind === 'cron' ? { tool: 'CronDelete', id: t.id } : t.kind === 'wakeup' ? { tool: 'ScheduleWakeup', stop: true } : { tool: 'TaskStop', task_id: t.id }
@@ -257,9 +264,9 @@ const stopOne = async ($: EngineInterface, h: string) => {
   }
   // The rows as savvy last wrote them, from the observer: it may have written while the call ran, and a read here still
   // can return the list from before the call (seen under the test engine).
-  const rows = bgLatest
-  stopped.set(t.id, t.startedAt)
-  if (t.kind === 'wakeup') for (const r of rows) if (r.kind === 'wakeup' && isActiveBg(r)) stopped.set(r.id, r.startedAt)
+  const rows = mem.bgLatest
+  mem.stopped.set(t.id, t.startedAt)
+  if (t.kind === 'wakeup') for (const r of rows) if (r.kind === 'wakeup' && isActiveBg(r)) mem.stopped.set(r.id, r.startedAt)
   takeBackground(rows)
   await writeTick($)
 }
@@ -271,17 +278,17 @@ const boot = ($: EngineInterface) => (booted ??= (async () => {
   await readOffers($)
   // The engine's record of panes outlives a reload; module memory and the ui atom's paneOpen do not.
   try { if ((await $.ui.panes()).some(p => p.id === PANE_ID)) await update($, ui, u => ({ ...u, paneOpen: true })) } catch (err) { unlessAbsent('boot: panes', err) }
-  try { const v = await read($, agents); seen = Array.isArray(v) ? v : [] } catch (err) { fault('boot: agents', err) }
-  if (restore) {
-    restore = false
+  try { const v = await read($, agents); mem.seen = Array.isArray(v) ? v : [] } catch (err) { fault('boot: agents', err) }
+  if (mem.restore) {
+    mem.restore = false
     const g = gen
     try {
       const r = readingsOf(await read($, readings)), sid = await $.session.id(), n = await promptsOf($)
-      if (r && g === gen && r.session === sid && r.turns === n) ({ turn, tests, ctxHistory, logs } = r)
+      if (r && g === gen && r.session === sid && r.turns === n) ({ turn: mem.turn, tests: mem.tests, ctxHistory: mem.ctxHistory, logs: mem.logs } = r)
     } catch (err) { fault('boot: readings', err) }
   }
   try { takeUsage(await $.session.usage({ breakdown: 'summary' })); await writeStats($) } catch (err) { fault('boot: usage', err) }
-  try { needShown = !!needOf(await read($, need)) } catch (err) { fault('boot: need', err) }
+  try { mem.needShown = !!needOf(await read($, need)) } catch (err) { fault('boot: need', err) }
   takeBackground(await bgRows($))
   try { await retick($) } catch (err) { fault('boot: tick', err) }
   try { await benchUp($) } catch (err) { fault('boot: bench', err) }
@@ -292,12 +299,12 @@ const boot = ($: EngineInterface) => (booted ??= (async () => {
 
 // Once per load and session, only with the `bench` setting on. The panel's render calls it too: after /reload-plugins
 // no session.start runs, and the panel redraws before any observer does.
-const benchUp = ($: EngineInterface) => benchOn ? (benchReg ??= $.command.register({
+const benchUp = ($: EngineInterface) => benchOn ? (mem.benchReg ??= $.command.register({
   name: 'clawpit-bench', description: 'Draws n walking crabs in the Agents pane, past the loop budget; 0 restores it.', argumentHint: '<n> [eased]',
 }).catch(err => fault('bench register', err))) : undefined
 
 // Always registered at boot, like benchUp: a registered command is not in the model's context.
-const setupUp = ($: EngineInterface) => (setupReg ??= $.command.register({
+const setupUp = ($: EngineInterface) => (mem.setupReg ??= $.command.register({
   name: 'clawpit-setup', description: 'Set up clawpit and savvy-progress',
 }).catch(err => fault('setup register', err)))
 
@@ -367,13 +374,12 @@ const failedLine = (kind: string): RenderElement => ({
 export const register: Register = (on, options) => {
   caught = faultsOf('clawpit')
   savvyContract = contractReader()
-  restore = true
+  mem.restore = true
   benchOn = options.bench === true
   animations = options.animations !== false
   on('session.start', async ($, e, next) => {
     const out = await next(e)
     reset()
-    booted = null
     await clearReadings($)
     if (takesOver([e.surface])) await takeOver($)
     await boot($)
@@ -386,7 +392,6 @@ export const register: Register = (on, options) => {
     const out = await next(e)
     if (e.source === 'clear' || e.source === 'resume') {
       reset()
-      booted = null
       await clearReadings($)
       try { await boot($) } catch (err) { fault('session swap', err) }
     }
@@ -406,16 +411,16 @@ export const register: Register = (on, options) => {
     try {
       const at = await $.clock.now()
       const isError = out.deny !== undefined || out.isError === true
-      facts = onTool(facts, { tool: e.tool, agentId: e.agentId, input: e as Record<string, unknown>, result: out.result, isError, at })
-      if (!isError) turn = onLines(turn, linesOf(e.tool, out.result))
+      mem.facts = onTool(mem.facts, { tool: e.tool, agentId: e.agentId, input: e as Record<string, unknown>, result: out.result, isError, at })
+      if (!isError) mem.turn = onLines(mem.turn, linesOf(e.tool, out.result))
       const r = (out.result ?? {}) as { stdout?: unknown; stderr?: unknown }
       const t = e.tool === 'Bash' ? parseTests(str((e as { command?: unknown }).command), str(r.stdout), str(r.stderr), at) : null
-      const before = tests
-      if (t) tests = t
-      else if (isEdit(e.tool) && !isError) tests = null
-      if (tests !== before) await retick($)
+      const before = mem.tests
+      if (t) mem.tests = t
+      else if (isEdit(e.tool) && !isError) mem.tests = null
+      if (mem.tests !== before) await retick($)
       // Awaited into a local first: `turn` is read only after the await, so a hook that ran meanwhile is not undone.
-      if (e.agentId === undefined) { const usd = usdOf(await $.session.usage()); turn = onCost(turn, usd) }
+      if (e.agentId === undefined) { const usd = usdOf(await $.session.usage()); mem.turn = onCost(mem.turn, usd) }
     } catch (err) { fault('tool.call', err) }
     return out
   })
@@ -426,13 +431,13 @@ export const register: Register = (on, options) => {
     try {
       if (out.deny === undefined) {
         const id = out.agentId ?? e.tool_use_id
-        if (e.parentAgentId) parents = { ...parents, [id]: e.parentAgentId }
-        spawns[id] = { type: e.subagentType, model: out.model, description: e.description }
-        if (e.resume) recorded.add(id)
+        if (e.parentAgentId) mem.parents = { ...mem.parents, [id]: e.parentAgentId }
+        mem.spawns[id] = { type: e.subagentType, model: out.model, description: e.description }
+        if (e.resume) mem.recorded.add(id)
         // Once per session, on its first agent, in every session that takes over; after that only the open press.
         // The store keeps the session it opened for, so a reload mid-session does not open it again.
-        if (!paneAsked && (await read($, takeover)) === true) {
-          paneAsked = true
+        if (!mem.paneAsked && (await read($, takeover)) === true) {
+          mem.paneAsked = true
           const sid = await $.session.id()
           if ((await $.store.get('paneAutoOpenedFor')) !== sid) { await openPane($); await $.store.set('paneAutoOpenedFor', sid) }
         }
@@ -446,11 +451,11 @@ export const register: Register = (on, options) => {
     try {
       await boot($)
       if (e.agentId === undefined) {
-        let usd = turn.session.costUsd
+        let usd = mem.turn.session.costUsd
         try { usd = usdOf(await $.session.usage()) } catch (err) { fault('turn.start: usage', err) }
         const at = await $.clock.now()
-        turn = onStart(turn, at, usd)
-        wake?.cancel(); wake = null
+        mem.turn = onStart(mem.turn, at, usd)
+        mem.wake?.cancel(); mem.wake = null
         await update($, idleSince, () => null)
         await writeStats($)
         await retick($)
@@ -461,7 +466,7 @@ export const register: Register = (on, options) => {
 
   // `think` is the model's turn before any tool of the step runs, so it is set as the step starts.
   on('turn.step', async function* ($, e, next) {
-    try { await boot($); const at = await $.clock.now(); facts = onThink(facts, e.agentId, at) } catch (err) { fault('turn.step', err) }
+    try { await boot($); const at = await $.clock.now(); mem.facts = onThink(mem.facts, e.agentId, at) } catch (err) { fault('turn.step', err) }
     return yield* next(e)
   })
 
@@ -472,19 +477,19 @@ export const register: Register = (on, options) => {
       const at = await $.clock.now()
       const tokens = tokensOf(e.usage)
       if (e.agentId === undefined) {
-        let usd = turn.session.costUsd
+        let usd = mem.turn.session.costUsd
         try { usd = usdOf(await $.session.usage()) } catch (err) { fault('turn.complete: usage', err) }
-        if (ctx.breakdown) ctxHistory = pushTurn(ctxHistory, ctx.breakdown.totalTokens)
-        turn = onComplete(turn, { isMain: true, durationMs: e.durationMs, tokens }, at, usd)
-        wake?.cancel()
-        wake = $.clock.after(IDLE_ARM_MS, () => void writeTick($))
+        if (mem.ctx.breakdown) mem.ctxHistory = pushTurn(mem.ctxHistory, mem.ctx.breakdown.totalTokens)
+        mem.turn = onComplete(mem.turn, { isMain: true, durationMs: e.durationMs, tokens }, at, usd)
+        mem.wake?.cancel()
+        mem.wake = $.clock.after(IDLE_ARM_MS, () => void writeTick($))
         await update($, idleSince, () => at)
         await writeStats($)
         await retick($)
       } else {
-        turn = onComplete(turn, { isMain: false, durationMs: e.durationMs, tokens }, at, null)
+        mem.turn = onComplete(mem.turn, { isMain: false, durationMs: e.durationMs, tokens }, at, null)
         // Only an agent's first run counts: a resumed, failed or aborted one records nothing.
-        if (!recorded.has(e.agentId)) { recorded.add(e.agentId); if (e.reason === 'answer') await recordEta($, e.agentId, e.durationMs) }
+        if (!mem.recorded.has(e.agentId)) { mem.recorded.add(e.agentId); if (e.reason === 'answer') await recordEta($, e.agentId, e.durationMs) }
       }
     } catch (err) { fault('turn.complete', err) }
     return out
@@ -504,8 +509,8 @@ export const register: Register = (on, options) => {
       await boot($)
       if (out.value?.isSet && Array.isArray(e.value)) {
         const at = await $.clock.now()
-        logs = diff(logs, seen, e.value, parents, at)
-        seen = e.value
+        mem.logs = diff(mem.logs, mem.seen, e.value, mem.parents, at)
+        mem.seen = e.value
         await retick($)
       }
     } catch (err) { fault('agents observer', err) }
@@ -515,7 +520,7 @@ export const register: Register = (on, options) => {
   // savvy's session need: the minute tick runs while it is set, started from this observer's `$`, never a render's.
   on('state.set', { plugin: 'savvy-progress', key: 'need' }, async ($, e, next) => {
     const out = await next(e)
-    try { await boot($); if (out.value?.isSet) { needShown = !!needOf(e.value); await retick($) } } catch (err) { fault('need observer', err) }
+    try { await boot($); if (out.value?.isSet) { mem.needShown = !!needOf(e.value); await retick($) } } catch (err) { fault('need observer', err) }
     return out
   })
 
@@ -531,8 +536,8 @@ export const register: Register = (on, options) => {
     try {
       if (e.origin.kind === 'composer' || e.origin.kind === 'bridge') {
         await boot($)
-        const was = promptAt, rows = await bgRows($)
-        promptAt = await $.clock.now()
+        const was = mem.promptAt, rows = await bgRows($)
+        mem.promptAt = await $.clock.now()
         takeBackground(rows)
         if (rows.some(r => r.state === 'failed' && (r.endedAt ?? r.startedAt) > was)) await writeTick($)
       }
@@ -559,7 +564,7 @@ export const register: Register = (on, options) => {
   // shortcut: vscode and mobile pass through like the terminal, as the panel does.
   on('ui.render', { component: 'Pane', requestId: PANE_ID }, async ($, e, next) => {
     if (e.surface !== 'desktop') return next(e)
-    if (bench) return liveOf($, e)(benchTree(bench.count, bench.eased))
+    if (mem.bench) return liveOf($, e)(benchTree(mem.bench.count, mem.bench.eased))
     return liveOf($, e)(paneTree((await view($, e.props.bodyColumns)).pane))
   }).catch((_$, _e, next) => { fault('pane render', next.error); return failedLine(next.error.kind) })
 
@@ -569,10 +574,10 @@ export const register: Register = (on, options) => {
     const [arg = '', mode] = e.args.trim().split(/\s+/), count = Number(arg)
     if (!/^\d+$/.test(arg) || count > BENCH_MAX || (mode !== undefined && mode !== 'eased'))
       return { text: `Usage: /clawpit-bench <n> [eased], n from 0 to ${BENCH_MAX}.` }
-    bench = count ? { count, eased: mode === 'eased' } : null
-    if (bench) await openPane($)
+    mem.bench = count ? { count, eased: mode === 'eased' } : null
+    if (mem.bench) await openPane($)
     $.ui.invalidate('ui.render')
-    return { text: bench ? `Bench: ${count} ${bench.eased ? 'eased' : 'stepped'} crabs in the Agents pane.` : 'Bench off: the Agents pane is back.' }
+    return { text: mem.bench ? `Bench: ${count} ${mem.bench.eased ? 'eased' : 'stepped'} crabs in the Agents pane.` : 'Bench off: the Agents pane is back.' }
   })
 
   // One Agents pane on the desktop: savvy-progress's /agents-info opens this pane there; `/agents-info savvy` opens
@@ -671,7 +676,7 @@ const contractWritten = async ($: EngineInterface) => {
 // included, so one never written means no savvy ran; an older one that writes none still lists its settings. An unreadable
 // atom or list says nothing is missing.
 const savvyMissing = async ($: EngineInterface, contract: boolean) => {
-  try { return !savvyRows && !contract && (await $.state.get({ plugin: 'savvy-progress', key: 'stages' } as const)).version === 0 } catch (err) { fault('savvy missing', err); return false }
+  try { return !mem.savvyRows && !contract && (await $.state.get({ plugin: 'savvy-progress', key: 'stages' } as const)).version === 0 } catch (err) { fault('savvy missing', err); return false }
 }
 
 // Both surfaces from one read of the atoms and module memory, and one crew.
@@ -684,19 +689,19 @@ export const view = async ($: EngineInterface, bodyColumns: number): Promise<{ p
   let n: SavvyNeed | null = null
   try { n = (await read($, need)) ?? null } catch (err) { fault('need read', err) }
   const now = await $.clock.now()
-  const shownBg = bgVisible(await bgRows($), stopped, promptAt)
+  const shownBg = bgVisible(await bgRows($), mem.stopped, mem.promptAt)
   const words = await stageWords($)
   const keys = (r: SavvyRun) => keysOf(r.type, r.model, r.description, words)
-  const crew = crewOf({ flow: f, runs: Array.isArray(runs) ? runs : [], parents, activity: facts.activity, logs, now,
-    etaOf: (r, ms) => estimate(history, keys(r), ms), usuallyOf: r => usually(history, keys(r)), need: n, background: shownBg })
-  const s = statsOf(now, code), busy = turn.turn !== null, armed = isArmed(turn, now)
-  if (s.context) settles.context = settle(settles.context, s.context.pct, now)
-  for (const l of s.limits) { const k = l.kind === 'five_hour' ? '5h' : '7d'; settles[k] = settle(settles[k], l.pct, now) }
-  planSince = crew.plan ? planSince ?? now : null
+  const crew = crewOf({ flow: f, runs: Array.isArray(runs) ? runs : [], parents: mem.parents, activity: mem.facts.activity, logs: mem.logs, now,
+    etaOf: (r, ms) => estimate(mem.history, keys(r), ms), usuallyOf: r => usually(mem.history, keys(r)), need: n, background: shownBg })
+  const s = statsOf(now, code), busy = mem.turn.turn !== null, armed = isArmed(mem.turn, now)
+  if (s.context) mem.settles.context = settle(mem.settles.context, s.context.pct, now)
+  for (const l of s.limits) { const k = l.kind === 'five_hour' ? '5h' : '7d'; mem.settles[k] = settle(mem.settles[k], l.pct, now) }
+  mem.planSince = crew.plan ? mem.planSince ?? now : null
   const loops = pickLoops(crew, u, busy, armed, animations)
   return {
-    panel: { stats: s, crew, ui: u, loops, busy, armed, bodyColumns, now, settles: animations ? moving(settles, now) : {}, still: !animations,
-      planGrow: animations && planSince !== null && now - planSince < MOTION.fillMs, ...(caught.summary() ? { faults: caught.summary()! } : {}) },
-    pane: { crew, ui: u, loops, columns: bodyColumns, now, session: s.session, still: !animations, offer: offers[0] ?? null, showCost, background: shownBg, hour12, offsetMin: zoneOf(now), savvyMissing: await savvyMissing($, await contractWritten($)) },
+    panel: { stats: s, crew, ui: u, loops, busy, armed, bodyColumns, now, settles: animations ? moving(mem.settles, now) : {}, still: !animations,
+      planGrow: animations && mem.planSince !== null && now - mem.planSince < MOTION.fillMs, ...(caught.summary() ? { faults: caught.summary()! } : {}) },
+    pane: { crew, ui: u, loops, columns: bodyColumns, now, session: s.session, still: !animations, offer: mem.offers[0] ?? null, showCost: mem.showCost, background: shownBg, hour12: mem.hour12, offsetMin: zoneOf(now), savvyMissing: await savvyMissing($, await contractWritten($)) },
   }
 }
