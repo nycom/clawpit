@@ -1,5 +1,6 @@
 import { test, expect, mock } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
+import { fresh, memory, register } from '../hooks/register'
 
 type $T = Parameters<TestBody>[0]
 type OnT = Parameters<TestBody>[1]
@@ -720,3 +721,45 @@ test('wiring: savvy agents that are not a list read as none at boot, and the tic
   await w.clock.advance(10_000)
   expect(w.mine('tick').length).toBe(idle)
 })
+
+// Every per-conversation field, each set to a value of its own that fresh() never gives, must be gone after a reset, and
+// both timers cancelled: a field that outlives one leaks a conversation into the next.
+const resets: [string, ($: $T) => Promise<unknown>][] = [
+  ['session.start', $ => start($)],
+  ['/clear', $ => $.classic.SessionStart({ source: 'clear' } as never)],
+  ['/resume', $ => $.classic.SessionStart({ source: 'resume' } as never)],
+]
+for (const [name, fire] of resets)
+  test(`wiring: ${name} replaces every per-conversation field and cancels both timers`, async ($, on) => {
+    // The harness loads its own copy of register.tsx; memory() reads this file's copy, so that copy is wired here, with
+    // only the engine answers it does not give itself.
+    mock.clock(on, { now: T0 })
+    const store = new Map<string, unknown>()
+    on('store.get', (_$, e) => ({ value: store.get(e.key) }))
+    on('store.set', (_$, e) => { store.set(e.key, e.value); return { value: undefined } })
+    on('store.delete', (_$, e) => { store.delete(e.key); return { value: undefined } })
+    on('store.keys', () => ({ value: [...store.keys()] }))
+    on('session.id', () => ({ value: 's1' }))
+    on('session.turns', () => ({ value: 0 }))
+    on('session.usage', () => ({ value: USAGE as never }))
+    // Wired at the bottom, this copy's next(e) has nothing beneath it: the engine's answer is given for the two it hands on.
+    const beneath: Record<string, unknown> = { 'session.start': { cwd: '/' }, 'classic.SessionStart': {} }
+    const wire = (event: string, ...rest: unknown[]) => {
+      const handler = rest.pop() as ($: unknown, e: unknown, next: unknown) => unknown
+      const answer = beneath[event]
+      return (on as (...a: unknown[]) => unknown)(event, ...rest, answer === undefined ? handler : ($: unknown, e: unknown) => handler($, e, async () => answer))
+    }
+    register(wire as never, {} as never)
+    await start($)
+    const was = memory(), marks = new Map<string, unknown>()
+    let cancels = 0
+    for (const key of Object.keys(fresh())) {
+      const mark = key === 'ticker' || key === 'wake' ? { cancel: () => { cancels++ } } : { left: key }
+      marks.set(key, mark)
+      Object.assign(was, { [key]: mark })
+    }
+    await fire($)
+    expect(memory()).not.toBe(was)
+    expect(Object.entries(memory()).filter(([k, v]) => v === marks.get(k)).map(([k]) => k)).toEqual([])
+    expect(cancels).toBe(2)
+  })
