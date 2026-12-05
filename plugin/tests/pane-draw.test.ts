@@ -243,6 +243,10 @@ test('pane: a model shows its full name wherever it fits on its own line, in run
   // Beside words, the column holds: an activity line or a why's second line keeps the one word.
   expect(model(find(paneTree(paneViewOf('hydra', { columns: 22 })), 'row-imp')!)).toBe('Sonnet')
   expect(model(find(paneTree(withAgents(paneViewOf('failed', { columns: 24 }), as => as.map(quiet))), 'row-e2e')!)).toBe('Haiku')
+  // A narrow reading ("slower") still opens the shared column to the full name where the titles have room.
+  const sonnet = (a: CrewAgent): CrewAgent => ({ ...a, model: 'claude-sonnet-5-5', eta: { kind: 'over' }, reason: a.reason && 'timed out', helpers: a.helpers.map(sonnet) })
+  const t = paneTree(withAgents(paneViewOf('both', { columns: 52 }), as => as.map(sonnet)))
+  for (const id of ['rev', 'imp']) expect(`${id} ${model(find(t, `row-${id}`)!)}`).toBe(`${id} Sonnet 5.5`)
 })
 
 test('pane: a waiting helper keeps its question and a readable wait at 36 columns', () => {

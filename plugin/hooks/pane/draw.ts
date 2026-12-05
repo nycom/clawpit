@@ -83,6 +83,8 @@ const effortOf = (a: CrewAgent) => clean(a.effort, 12)
 // A `[1m]` id's window, unless the run reports a smaller one (a 400k window reads "400k", not "1M").
 const windowOf = (a: CrewAgent) => { const w = modelLabel(a.model).window, max = a.contextMax ?? 0; return w && max > 0 && max < 1e6 ? `${Math.round(max / 1000)}k` : w }
 const modelW = (a: CrewAgent) => textWidth(modelLabel(a.model).short, MODEL_PX)
+// The name's width where the full column holds it, else the one word's: a name no column shows never moves the edge.
+const modelFullW = (a: CrewAgent) => { const w = textWidth(modelLabel(a.model).name, MODEL_PX); return w + READ_GAP <= READ ? w : modelW(a) }
 const modelText = (a: CrewAgent, room: number) => { const m = modelLabel(a.model); return textWidth(m.name, MODEL_PX) <= room ? m.name : m.short }
 // The model's room in a row: its column, or, where the model's own line holds no words (only a role tag, or nothing),
 // all of that line right of `lineEnd`, less the gap a text keeps before the column. So a row with no activity or a
@@ -99,8 +101,8 @@ const activityLine = (a: CrewAgent, now: number, rs: Run[], maxW: number, size: 
   return { tip, cut: runsWidth(rs, size) > maxW || textOf(activityRuns(a, now)) !== tip }
 }
 
-// Where the reading column starts. Running rows and plain helpers share one edge per pane: the widest reading in view plus
-// READ_GAP, 88 at most. Where a title would cut under MIN_CUT there, the edge pulls in to keep MIN_CUT of it, down to the
+// Where the reading column starts. Running rows and plain helpers share one edge per pane: the widest reading or model name
+// in view plus READ_GAP, 88 at most. Where a title would cut under MIN_CUT there, the edge pulls in to keep MIN_CUT of it, down to the
 // widest number-only reading ("~1m", "0:30") or model word; readings that no longer fit read only their number. Moving the edge with the
 // width, never jumping, keeps every title growing as the pane widens. A title that still will not fit runs over its reading.
 const rowRoom = (W: number, read: number) => W - CRAB - 3 * GAP - read - CHEV - PAD
@@ -118,9 +120,10 @@ const plainOf = (i: PaneItem, W: number): Plain | null =>
 const readEdge = (items: PaneItem[], W: number, now: number): number => {
   const plain = items.flatMap(i => plainOf(i, W) ?? [])
   if (!plain.length) return READ
-  const widest = (of: (a: CrewAgent, now: number) => Run[]) => Math.min(READ, Math.max(...plain.map(p => Math.max(p.dots, runsWidth(of(p.a, now), p.size), modelW(p.a)))) + READ_GAP)
+  const widest = (of: (a: CrewAgent, now: number) => Run[], model: (a: CrewAgent) => number) =>
+    Math.min(READ, Math.max(...plain.map(p => Math.max(p.dots, runsWidth(of(p.a, now), p.size), model(p.a)))) + READ_GAP)
   const keep = Math.min(...plain.map(p => p.room(0) - keepWidth(clean(p.a.title, 60), p.size)))
-  return Math.min(widest(reading), Math.max(widest(shortReading), keep))
+  return Math.min(widest(reading, modelFullW), Math.max(widest(shortReading, modelW), keep))
 }
 // A plain row at the shared edge: its title's room and the reading it shows (none when the title runs over it).
 const plainRead = (a: CrewAgent, now: number, size: 12 | 13, room: (read: number) => number, edge: number) => {
