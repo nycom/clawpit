@@ -185,14 +185,17 @@ test('pane hook: after a reload with no pane up, paneOpen stays false', async ($
 test('pane hook: a worker that never reports a step still fills its drawer with its tool use, and an ended row opens its drawer too', { plugins: [savvy, person] }, async ($, on) => {
   setup(on)
   on('tool.call', { tool: 'Read' }, () => ({ result: {} }) as never)
+  on('tool.call', { tool: 'Bash' }, () => ({ deny: 'not allowed' }) as never)
   await start($)
   await spawn($, 'fix the cache')
   await $.tool.call({ tool: 'Read', file_path: '/repo/hooks/cache.ts', agentId: 'w1' } as never)
   await $.tool.call({ tool: 'Read', file_path: '/repo/hooks/cache.ts', agentId: 'w1' } as never)
+  // A denied call never ran, so it is not logged.
+  await $.tool.call({ tool: 'Bash', command: 'rm -rf build', agentId: 'w1' } as never)
   const ui = await pane($)
   const log = async () => (await svgAlt(ui, /^fix the cache log/))?.source ?? ''
   await press(ui, 'row-w1')
-  expect((await log()).match(/Reading hooks\/cache\.ts/g)?.length).toBe(1)
+  expect((await log()).match(/Reading hooks\/cache\.ts/g)?.length).toBe(1); expect(await log()).not.toContain('rm -rf')
   await setRuns($, [run('w1', 'fix the cache', { status: 'done', endedAt: T0 + 60_000 })])
   await press(ui, 'ended')
   expect(await log()).toContain('Reading hooks/cache.ts')

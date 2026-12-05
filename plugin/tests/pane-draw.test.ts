@@ -95,6 +95,26 @@ test('pane: the drawer lists the log newest first, the error line, and the foote
   expect(run).toContain('steps 3/5'); expect(run).not.toContain('tries'); expect(run).not.toContain('ran ')
 })
 
+test('pane: on a failed run the error styling and its box go on the newest non-tool line, not on a later tool line', () => {
+  const v = paneViewOf('failed'), ui = { ...v.ui, open: 'e2e' }
+  const e2e = v.crew.agents.find(a => a.id === 'e2e')!
+  const log = [{ kind: 'tool' as const, text: 'Reading hooks/cache.ts', at: NOW - 1_000 }, ...e2e.log]
+  const d = find(paneTree({ ...withAgents(v, a => a.map(x => (x.id === 'e2e' ? { ...x, log } : x))), ui }), 'drawer-e2e')!
+  const ps = pieces(d)
+  expect(ps.find(([, t]) => t === 'Reading hooks/cache.ts')?.[0]).toBe('fg')
+  expect(ps.find(([, t]) => t.startsWith('Failed at step 3 of 4'))?.[0]).toBe('er')
+  const w = words(d)
+  expect(w.indexOf('connect ECONNREFUSED')).toBeGreaterThan(w.indexOf('Failed at step 3 of 4'))
+})
+
+test('pane: a new tool line does not play the one-shot; a new step line still does', () => {
+  const v = paneViewOf('drawerOpen'), imp = v.crew.agents.find(a => a.id === 'imp')!
+  const at = (log: typeof imp.log) => src(find(paneTree({ ...withAgents(v, a => a.map(x => (x.id === 'imp' ? { ...x, log } : x))), now: NOW }), 'drawer-imp'))
+  const settled = imp.log.map((l, i) => ({ ...l, at: NOW - (i + 1) * 60_000 }))
+  expect(at([{ kind: 'tool', text: 'Reading hooks/x.ts', at: NOW - 400 }, ...settled])).not.toContain('animation')
+  expect(at([{ kind: 'step', text: 'Ran the fold test.', at: NOW - 400 }, ...settled])).toContain('.nw{animation')
+})
+
 test('pane: helpers nest with the toggle text, and a failed helper is counted in er', () => {
   const t = paneTree(paneViewOf('failed')), kids = find(t, 'kids-rev')!
   expect(inner(kids).press).toBe('kids:rev'); expect(words(kids)).toMatch(/^2 helpers · 1 failed · ≈\$[\d.]+$/)
