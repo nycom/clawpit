@@ -871,6 +871,22 @@ test('pane: a failed helper drawing its model\'s one word keeps the reason it ha
   }
 })
 
+// An alert row's or a failed helper's drawn words without its model line, with every run on `model`; `reason` replaces k2's.
+const withoutModel = (fixture: Parameters<typeof paneViewOf>[0], key: string, model: string, columns: number, reason?: string) => {
+  const v = setModel(open(paneViewOf(fixture, { columns })), () => model), k2 = (a: CrewAgent): CrewAgent => ({ ...a, ...(a.id === 'k2' && reason ? { reason } : {}), helpers: a.helpers.map(k2) })
+  const s = src(find(paneTree({ ...v, crew: { ...v.crew, agents: v.crew.agents.map(k2) } }), key))
+  return drawnWords(s.replace(/<text [^>]*class="muted" font-size="10"[^>]*>[^<]*<\/text>/, ''))
+}
+
+test('pane: an alert row\'s why gives a long model name at most a few characters more than its one word takes', () => {
+  // At 37 columns the full "Opus 4.6 thinking" would cut the question to "…in this PR, or af…": the row keeps it whole.
+  expect(withoutModel('both', 'row-pln', 'claude-opus-4-6-thinking', 37)).toContain('Ship the release notes in this PR, or after it?')
+  for (const [f, key] of [['needsYou', 'row-e2e'], ['failed', 'row-e2e'], ['both', 'row-pln'], ['both', 'row-e2e']] as const) for (let columns = 20; columns <= 64; columns++) {
+    const { lost } = taken(withoutModel(f, key, 'opus', columns), withoutModel(f, key, 'claude-opus-4-6-thinking', columns))
+    expect(`${f} ${key} ${columns} ${lost <= 5}`).toBe(`${f} ${key} ${columns} true`)
+  }
+})
+
 // The main session waiting on you: a "Claude" row in Needs you, not an agent and not pressable.
 const QUESTION = 'Ship the schema change behind a flag, or migrate every row now?'
 test('pane: a session need alone draws the head, the Needs you header and its row, never the empty state', () => {
