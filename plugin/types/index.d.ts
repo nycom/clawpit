@@ -7,7 +7,7 @@ export type CrabSize = 'S' | 'M' | 'L'                       // .75, 1, 1.5 of 3
 
 export type ActivityKind = 'search' | 'read' | 'edit' | 'run' | 'browse' | 'think' | 'wait' | 'spawn' | 'other'
 export type Activity = { kind: ActivityKind; verb: string; target: string; at: number }
-export type LogKind = 'step' | 'try' | 'fail' | 'ask' | 'helper'
+export type LogKind = 'step' | 'try' | 'fail' | 'ask' | 'helper' | 'tool'
 export type LogLine = { kind: LogKind; text: string; at: number }
 
 export type Eta = { kind: 'none' } | { kind: 'left'; minutes: number; slow: boolean } | { kind: 'over' }

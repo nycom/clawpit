@@ -182,6 +182,30 @@ test('pane hook: after a reload with no pane up, paneOpen stays false', async ($
   expect(w.paneOpen()).toBe(false)
 })
 
+test('pane hook: a worker that never reports a step still fills its drawer with its tool use, and an ended row opens its drawer too', { plugins: [savvy, person] }, async ($, on) => {
+  setup(on)
+  on('tool.call', { tool: 'Read' }, () => ({ result: {} }) as never)
+  on('tool.call', { tool: 'Bash' }, () => ({ deny: 'not allowed' }) as never)
+  await start($)
+  await spawn($, 'fix the cache')
+  await $.tool.call({ tool: 'Read', file_path: '/repo/hooks/cache.ts', agentId: 'w1' } as never)
+  await $.tool.call({ tool: 'Read', file_path: '/repo/hooks/cache.ts', agentId: 'w1' } as never)
+  // A denied call never ran, so it is not logged.
+  await $.tool.call({ tool: 'Bash', command: 'rm -rf build', agentId: 'w1' } as never)
+  const ui = await pane($)
+  const log = async () => (await svgAlt(ui, /^fix the cache log/))?.source ?? ''
+  await press(ui, 'row-w1')
+  expect((await log()).match(/Reading hooks\/cache\.ts/g)?.length).toBe(1); expect(await log()).not.toContain('rm -rf')
+  await setRuns($, [run('w1', 'fix the cache', { status: 'done', endedAt: T0 + 60_000 })])
+  await press(ui, 'ended')
+  expect(await log()).toContain('Reading hooks/cache.ts')
+  await press(ui, 'ended-w1')
+  expect(await log()).toBe('')
+  await press(ui, 'ended-w1')
+  expect(await log()).toContain('Reading hooks/cache.ts')
+  await ui.unmount()
+})
+
 test('pane hook: pressing a row opens its drawer; pressing it again closes it; another row moves it', { plugins: [savvy, person] }, async ($, on) => {
   setup(on)
   await start($)
@@ -211,7 +235,8 @@ test('pane hook: pressing the helpers toggle and the Ended toggle fold and unfol
   const kidsAlt = async () => (await client(ui, 'kids-w1'))?.alt
   const helper = async () => (await svgAlt(ui, /^read the tests, /))?.alt
   const endedAlt = async () => (await client(ui, 'ended'))?.alt
-  const endedRow = async () => (await svgAlt(ui, /^old work /))?.alt
+  // Pressable since an ended run has a drawer, so drawn as a Client like a running row.
+  const endedRow = async () => (await client(ui, 'ended-w3'))?.alt
   expect([await kidsAlt(), await helper()]).toEqual([expect.stringMatching(/^1 helpers · ≈\$[\d.]+, open$/), expect.stringMatching(/^read the tests, /)])
   await press(ui, 'kids-w1')
   expect([await kidsAlt(), await helper()]).toEqual([expect.stringMatching(/^1 helpers · ≈\$[\d.]+, folded$/), undefined])

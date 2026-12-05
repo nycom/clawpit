@@ -267,13 +267,16 @@ const drawer = (a: CrewAgent, W: number, now: number, still: boolean, cost: bool
   const hs = helpersOf(a)   // nested helpers too: 'with helpers' is the whole subtree's cost
   const x = CRAB + GAP + 12, textW = W - x - GAP - 38 - PAD, failed = a.prop === 'fail'
   // A line under a second old plays the one-shot: it fades in from the right while the older lines slide down by its height.
-  const fresh = !still && now - (a.log[0]?.at ?? -Infinity) < 1000
+  // Not a tool line: those come every few seconds, and the one-shot is sized for the occasional step.
+  const top0 = a.log[0], fresh = !still && top0 !== undefined && top0.kind !== 'tool' && now - top0.at < 1000
+  // A failed run's failure is its newest line that is not tool use: a tool line logged after it is drawn plain.
+  const errAt = failed ? a.log.findIndex(l => l.kind !== 'tool') : -1
   let y = 6, body = '', row = 0
   a.log.slice(0, 30).forEach((l, i) => {
-    const top = y, cls = failed && i === 0 ? 'er' : i === 0 ? 'fg' : 'muted', lines = wrap(clean(l.text, 120), textW, 12, 2, cls === 'er' ? 600 : 400)
+    const top = y, cls = i === errAt ? 'er' : i === 0 ? 'fg' : 'muted', lines = wrap(clean(l.text, 120), textW, 12, 2, cls === 'er' ? 600 : 400)
     let entry = lines.map((s, k) => text(x, y + 13 + k * 17, cls, 12, s, cls === 'er' ? { weight: 600 } : {})).join('') + text(W - PAD, y + 13, 'muted', 11, minutes(now - l.at), { anchor: 'end' })
     y += lines.length * 17 + 6
-    const err = failed && i === 0 ? clean(a.errorLine, 200) : ''
+    const err = i === errAt ? clean(a.errorLine, 200) : ''
     if (err) {
       const per = Math.max(8, Math.floor((W - x - PAD - 16) / 6.6)), chunks = err.match(new RegExp(`.{1,${per}}`, 'g'))!  // monospace wraps anywhere
       entry += `<rect x="${n(x)}" y="${y}" width="${n(W - x - PAD)}" height="${chunks.length * 15 + 8}" rx="6" class="wash"/>`
@@ -386,7 +389,7 @@ const endedRow = (a: CrewAgent, W: number, now: number, still: boolean): El => {
   const body = text(CRAB, 19, 'muted', 12, title) + `<g transform="translate(${n(ix)} 4)">${icon(failed ? 'cross' : 'check', 10, `s-${cls}`)}</g>` + text(W - PAD, 13, cls, 12, status, { anchor: 'end' })
     + modelLine(W - PAD, 26, model)
   const source = withCrab(doc(W, h, body), crab({ role: a.role, prop: failed ? 'fail' : 'done', walk: false, size: 'S', still }), 1.25, 4.5)
-  return image(`ended-${a.id}`, { source, alt: `${title} ${status}${modelAlt(a)}`, width: n(W), height: h }, false)
+  return image(`ended-${a.id}`, { source, alt: `${title} ${status}${modelAlt(a)}`, width: n(W), height: h, press: `row:${a.id}`, hover: true }, false)
 }
 
 // A background row: its kind's icon in the crab slot, the title on the agents' title x, a two-line reading on the agents'

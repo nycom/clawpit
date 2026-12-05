@@ -1,7 +1,17 @@
-import type { LogLine, SavvyRun } from '../../types'
+import type { Activity, LogLine, SavvyRun } from '../../types'
 import { oneLine } from '../text'
 
 export type Logs = Record<string, LogLine[]>  // by run id
+
+// Thirty lines a run, ten of them tool lines at most; past thirty a tool line goes first, oldest first, so tool use never
+// pushes out a step, try, question or failure. A log with no tool line is cut as it always was: its newest thirty.
+const MAX = 30, TOOLS = 10
+const cap = (lines: LogLine[]): LogLine[] => {
+  let tools = 0
+  const out = lines.filter(l => l.kind !== 'tool' || ++tools <= TOOLS)
+  for (let i = out.length - 1; out.length > MAX && i >= 0; i--) if (out[i]?.kind === 'tool') out.splice(i, 1)
+  return out.slice(0, MAX)
+}
 
 const mmss = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
 
@@ -10,7 +20,7 @@ export const diff = (logs: Logs, prev: SavvyRun[], next: SavvyRun[], parents: Re
   const out: Logs = {}
   for (const r of next) out[r.id] = logs[r.id] ?? []
   const add = (id: string, kind: LogLine['kind'], text: string) => {
-    if (out[id]) out[id] = [{ kind, text: oneLine(text).slice(0, 200), at }, ...out[id]].slice(0, 30)
+    if (out[id]) out[id] = cap([{ kind, text: oneLine(text).slice(0, 200), at }, ...out[id]])
   }
   for (const r of next) {
     const p = before.get(r.id)
@@ -27,4 +37,12 @@ export const diff = (logs: Logs, prev: SavvyRun[], next: SavvyRun[], parents: Re
     }
   }
   return out
+}
+
+// A worker's tool use, for the many that never report a step: only a run savvy lists has a log (diff gives each one),
+// a tool with no description adds nothing, and a repeat of the newest line is dropped, so a run of reads stays one line.
+export const toolLine = (logs: Logs, id: string, a: Activity): Logs => {
+  const old = logs[id], text = oneLine(`${a.verb} ${a.target}`).slice(0, 200)
+  if (!old || a.kind === 'other' || (old[0]?.kind === 'tool' && old[0].text === text)) return logs
+  return { ...logs, [id]: cap([{ kind: 'tool', text, at: a.at }, ...old]) }
 }
