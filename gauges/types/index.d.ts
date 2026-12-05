@@ -22,6 +22,8 @@ export type CrewAgent = {
   eta: Eta; usuallyMin: number | null
   startedAt: number; endedAt?: number; waitingSince?: number
   contextPct: number; costUsd: number
+  /** the run's context window in tokens, from savvy's contextMax; 0 or absent when unknown */
+  contextMax?: number
   parentId?: string; helpers: CrewAgent[]; log: LogLine[]
 }
 export type PlanPhase = 'plan' | 'delegate' | 'review' | 'close'
@@ -77,6 +79,12 @@ export type BgRow = { id: string; h: string; kind: BgKind; title: string; tip: s
   startedAt: number; endedAt?: number; schedule?: string; nextAt?: number }
 export type SavvyFlow = { title: string; total: number; done: number; phase: 'plan' | 'design' | 'delegate' | 'review' | 'close'; isFinished: boolean; tasks: { title: string }[]
   doneTitles?: string[] }  // savvy's norm()-normalised titles of the tasks known done; older savvy leaves it out
+
+/** clawpit's per-turn readings, kept in its own `readings` atom across a plugin reload; v: the shape's version; session and turns:
+ *  the session id and the engine's count of its prompts ($.session.turns()) at the write, so a reload takes them back only in the
+ *  same session with no prompt since (one clawpit did not see, while it was off). -1: the count could not be read. */
+export type Readings = { v: 1; session: string; turns: number; turn: { turn: TurnStat | null; cost0: number | null; session: SessionStat; idleSince: number | null }
+  tests: TestStat | null; ctxHistory: number[]; logs: Record<string, LogLine[]> }
 
 declare module 'claude-code' {
   interface PluginState {

@@ -10,7 +10,7 @@ export type PaneItem =
   | { kind: 'session'; question: string; since: number; ring: boolean }
   | { kind: 'drawer'; agent: CrewAgent }
   | { kind: 'helper'; agent: CrewAgent; walk: boolean; depth: 1 | 2 }
-  | { kind: 'kids'; parentId: string; count: number; failed: number; need?: number; shut: boolean }
+  | { kind: 'kids'; parentId: string; count: number; failed: number; need?: number; shut: boolean; costUsd: number }   // costUsd: every helper beneath, nested ones too
   | { kind: 'ended'; agent: CrewAgent }
   | { kind: 'bg'; row: BgRow; rule?: true }   // rule: the hairline over the first waiting row, under rows that run or failed
   | { kind: 'more'; section: SectionName; count: number }
@@ -39,7 +39,7 @@ export const paneLayout = (crew: Crew, ui: Ui, loops: LoopPlan, cost: (item: Pan
       ...(shut ? [] : hs.map(h => ({ item: { kind: 'helper', agent: h, walk: walk(h), depth: h.parentId === a.id ? 1 : 2 } as PaneItem, fixed: false, agents: 1 }))),
       // Folded, the toggle names the waiting helpers it hides, so an alert always points at something visible.
       ...(hs.length
-        ? [{ item: { kind: 'kids', parentId: a.id, count: hs.length, failed: hs.filter(h => h.state === 'failed').length, ...(shut && need ? { need } : {}), shut } as PaneItem, fixed: false, agents: 0 }]
+        ? [{ item: { kind: 'kids', parentId: a.id, count: hs.length, failed: hs.filter(h => h.state === 'failed').length, costUsd: hs.reduce((s, h) => s + h.costUsd, 0), ...(shut && need ? { need } : {}), shut } as PaneItem, fixed: false, agents: 0 }]
         : []),
     ]
   }

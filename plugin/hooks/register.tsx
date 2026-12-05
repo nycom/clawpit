@@ -20,6 +20,7 @@ import { MOTION } from './tokens'
 import { OFFER_FROM, OFFER_NOTE, listFailed, notSavedOf, offersOf, questionsOf, resultOf, writesOf, type Answer } from './setup'
 import { faultsOf } from './faults'
 import { contractReader } from './contract'
+import { readingsFor, readingsOf } from './readings'
 
 // Wiring only: the atoms, the observers that feed the trackers, the render hooks, the Client presses, and `view`.
 
@@ -37,6 +38,8 @@ const stats = atom({ plugin: 'clawpit', key: 'stats' } as const, STATS0)
 const ui = atom({ plugin: 'clawpit', key: 'ui' } as const, UI0)
 const tick = atom({ plugin: 'clawpit', key: 'tick' } as const, 0)
 const idleSince = atom({ plugin: 'clawpit', key: 'idleSince' } as const, null)
+// The per-turn readings, written beside the stats: $.state outlives a plugin reload, module memory does not.
+const readings = atom({ plugin: 'clawpit', key: 'readings' } as const, null)
 const flow = atom({ plugin: 'savvy-progress', key: 'flow' } as const, null)
 const agents = atom({ plugin: 'savvy-progress', key: 'agents' } as const, [])
 const need = atom({ plugin: 'savvy-progress', key: 'need' } as const, null)
@@ -76,6 +79,8 @@ let ticker: Timer | null = null
 let period = 0
 let wake: Timer | null = null
 let booted: Promise<void> | null = null
+let restore = false                             // this load has not taken the kept readings back yet; a reset drops them
+let gen = 0                                     // counts resets: a restore read across one is dropped
 let paneAsked = false                           // the pane opened by itself this session
 let benchOn = false                             // the `bench` setting, read at each load: /clawpit-bench is registered
 let benchReg: Promise<unknown> | null = null
@@ -96,7 +101,7 @@ const reset = () => {
   turn = emptyTurn(); tests = null; ctx = {}; ctxHistory = []; limits = []; settles = {}; planSince = null; needShown = false
   bgShown = false; stopped = new Map(); promptAt = 0; stopping = new Set(); bgLatest = []
   ticker?.cancel(); ticker = null; period = 0; wake?.cancel(); wake = null; paneAsked = false; benchReg = null; setupReg = null; bench = null
-  offers = []; refused = new Set(); showCost = true; hour12 = false; savvyRows = true
+  offers = []; refused = new Set(); showCost = true; hour12 = false; savvyRows = true; restore = false; gen++
 }
 
 const usdOf = (u: { cost?: { usd: number } }) => u.cost?.usd ?? null
@@ -116,7 +121,17 @@ const takeUsage = (u: { context: { percent?: number; breakdown?: CtxInput['break
 // 2.1.333) reads nothing; one with no list reads everything.
 const DRAWN: readonly string[] = ['context', 'rateLimits', 'cost']
 
-const writeStats = async ($: EngineInterface) => { const v = statsOf(await $.clock.now(), null); await update($, stats, () => v) }
+// A reset drops the kept readings at once, so a reload before the next stats write cannot take them back.
+const clearReadings = async ($: EngineInterface) => { try { await update($, readings, () => null) } catch (err) { fault('reset: readings', err) } }
+
+const writeStats = async ($: EngineInterface) => {
+  const v = statsOf(await $.clock.now(), null)
+  await update($, stats, () => v)
+  // A failed readings write costs only the next reload's figures, so it must not stop the tick that follows a stats write.
+  try { const sid = await $.session.id(), n = await promptsOf($); await update($, readings, () => readingsFor(sid, n, turn, tests, ctxHistory, logs, seen)) } catch (err) { fault('readings write', err) }
+}
+// The engine's count of the session's prompts; -1 where it cannot say, so a write and a reload that both cannot still match.
+const promptsOf = async ($: EngineInterface) => { try { return await $.session.turns() } catch { return -1 } }
 
 // The tick (design §4): 1 Hz while a main turn or an agent runs; once a minute while tests, a limit, an armed failed run or a session need is shown.
 // shortcut: "on screen" is read as "present"; the render hooks know the fitted columns, so pass them in if idle minute ticks show up.
@@ -256,7 +271,15 @@ const boot = ($: EngineInterface) => (booted ??= (async () => {
   await readOffers($)
   // The engine's record of panes outlives a reload; module memory and the ui atom's paneOpen do not.
   try { if ((await $.ui.panes()).some(p => p.id === PANE_ID)) await update($, ui, u => ({ ...u, paneOpen: true })) } catch (err) { unlessAbsent('boot: panes', err) }
-  try { seen = await read($, agents) } catch (err) { fault('boot: agents', err) }
+  try { const v = await read($, agents); seen = Array.isArray(v) ? v : [] } catch (err) { fault('boot: agents', err) }
+  if (restore) {
+    restore = false
+    const g = gen
+    try {
+      const r = readingsOf(await read($, readings)), sid = await $.session.id(), n = await promptsOf($)
+      if (r && g === gen && r.session === sid && r.turns === n) ({ turn, tests, ctxHistory, logs } = r)
+    } catch (err) { fault('boot: readings', err) }
+  }
   try { takeUsage(await $.session.usage({ breakdown: 'summary' })); await writeStats($) } catch (err) { fault('boot: usage', err) }
   try { needShown = !!needOf(await read($, need)) } catch (err) { fault('boot: need', err) }
   takeBackground(await bgRows($))
@@ -341,12 +364,14 @@ const failedLine = (kind: string): RenderElement => ({
 export const register: Register = (on, options) => {
   caught = faultsOf('clawpit')
   savvyContract = contractReader()
+  restore = true
   benchOn = options.bench === true
   animations = options.animations !== false
   on('session.start', async ($, e, next) => {
     const out = await next(e)
     reset()
     booted = null
+    await clearReadings($)
     if (takesOver([e.surface])) await takeOver($)
     await boot($)
     return out
@@ -359,6 +384,7 @@ export const register: Register = (on, options) => {
     if (e.source === 'clear' || e.source === 'resume') {
       reset()
       booted = null
+      await clearReadings($)
       try { await boot($) } catch (err) { fault('session swap', err) }
     }
     return out

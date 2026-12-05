@@ -9,7 +9,7 @@
 - **Model:** the reading column's third line is the agent's model, muted: "Opus 5.5", or the family word alone where the edge has no room. The word is never cut and sets the edge's floor; a longer name never widens it. It is read from the id's shape, with no family table, so an unknown id shows trimmed, and an empty one draws nothing. Effort shows in the drawer and the alt only, and only when the run has one. Decided 2026-11-22.
 - **Needs-you row:** 62px tall, so the question wraps to two lines and is never cut off (narrowed 2026-11-21 by "Narrow pane"). It carries a soft red ring pulse.
 - **Log drawer:** a click opens it. Entries are newest first and stagger in; a footer shows steps, context, cost, and the usual time.
-- **Helpers:** nested under their parent on a tree line, with a "N helpers" toggle.
+- **Helpers:** nested under their parent on a tree line, with a "N helpers" toggle. Where the showCost row allows cost, the toggle also reads what every helper beneath costs, nested ones too ("2 helpers · ≈$0.03", muted), last, after any "needs you" or "failed", so a narrow pane cuts it first, and a parent's drawer adds "with helpers" after its own cost: its cost and its helpers' together. No new atom: the figures come from savvy's per-run costs. Decided 2026-12-05 (roadmap row D50).
 - **Crew bar:** one segment per agent, filled to that agent's progress. Hue = role, red = needs you, green = done.
 - **Crabs:** each holds the prop for what it's doing (search, read, write, think, wait "?", done flag). Only the 3 newest walk. While an agent waits on you, the ring pulse takes one of the 3 loop slots.
 - **Motion:** the same ease-out curve everywhere, and reduced motion turns it all off. SVG icons, no glyphs.

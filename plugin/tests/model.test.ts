@@ -64,6 +64,7 @@ test('crewOf: tolerates a run with only the required fields', () => {
   const bare = { id: 'b', type: 'x', description: 'y', model: 'm', status: 'running', startedAt: 0, contextTokens: 0, contextMax: 0, costUsd: 0 } as SavvyRun
   const a = crewOf(input('idle', { runs: [bare] })).agents[0]
   expect(a).toMatchObject({ stepDone: 0, stepTotal: 0, tries: 0, struggling: false, contextPct: 0, prop: 'none', activity: null, log: [] })
+  expect(crewOf(input('idle', { runs: [{ ...bare, contextTokens: 100_000, contextMax: 400_000 }] })).agents[0]).toMatchObject({ contextPct: 25, contextMax: 400_000 })
 })
 
 test('crewOf: null flow and empty agents give the empty crew', () =>

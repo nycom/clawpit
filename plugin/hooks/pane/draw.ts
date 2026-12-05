@@ -77,12 +77,14 @@ const reading = (a: CrewAgent, now: number): Run[] =>
 // The model, muted under the reading: its name where `room` holds it, else its one word, whole. Effort only when the run has one.
 const MODEL_PX = 10
 const effortOf = (a: CrewAgent) => clean(a.effort, 12)
+// A `[1m]` id's window, unless the run reports a smaller one (a 400k window reads "400k", not "1M").
+const windowOf = (a: CrewAgent) => { const w = modelLabel(a.model).window, max = a.contextMax ?? 0; return w && max > 0 && max < 1e6 ? `${Math.round(max / 1000)}k` : w }
 const modelW = (a: CrewAgent) => textWidth(modelLabel(a.model).short, MODEL_PX)
 const modelText = (a: CrewAgent, room: number) => { const m = modelLabel(a.model); return textWidth(m.name, MODEL_PX) <= room ? m.name : m.short }
 const modelLine = (x: number, y: number, s: string) => (s ? text(x, y, 'muted', MODEL_PX, s, { anchor: 'end' }) : '')
 const modelAlt = (a: CrewAgent) => {
-  const m = modelLabel(a.model), e = effortOf(a)
-  return m.name ? `, ${m.name}${m.window ? ', 1M window' : ''}${e ? `, ${e} effort` : ''}` : ''
+  const m = modelLabel(a.model), e = effortOf(a), w = windowOf(a)
+  return m.name ? `, ${m.name}${w ? `, ${w} window` : ''}${e ? `, ${e} effort` : ''}` : ''
 }
 // The activity's full words, and whether drawing `rs` in `maxW` cuts them.
 const activityLine = (a: CrewAgent, now: number, rs: Run[], maxW: number, size: number) => {
@@ -262,6 +264,7 @@ const runningRow = (a: CrewAgent, walk: boolean, open: boolean, W: number, now: 
 }
 
 const drawer = (a: CrewAgent, W: number, now: number, still: boolean, cost: boolean): El => {
+  const hs = helpersOf(a)   // nested helpers too: 'with helpers' is the whole subtree's cost
   const x = CRAB + GAP + 12, textW = W - x - GAP - 38 - PAD, failed = a.prop === 'fail'
   // A line under a second old plays the one-shot: it fades in from the right while the older lines slide down by its height.
   const fresh = !still && a.log.length > 0 && now - a.log[0].at < 1000
@@ -281,7 +284,8 @@ const drawer = (a: CrewAgent, W: number, now: number, still: boolean, cost: bool
     body += fresh ? `<g class="${i ? 'old' : 'nw'}">${entry}</g>` : entry
   })
   const foot: [string, string][] = [['steps', `${a.stepDone}/${a.stepTotal}`], ...(a.tries ? [['tries', String(a.tries)] as [string, string]] : []),
-    ['context', `${a.contextPct}%${modelLabel(a.model).window ? ` of ${modelLabel(a.model).window}` : ''}`], ...(cost ? [['cost', fmtCost(a.costUsd)] as [string, string]] : []), ...(failed ? [['ran', elapsed(a, now)] as [string, string]] : []),
+    ['context', `${a.contextPct}%${windowOf(a) ? ` of ${windowOf(a)}` : ''}`], ...(cost ? [['cost', fmtCost(a.costUsd)] as [string, string]] : []),
+    ...(cost && hs.length ? [['with helpers', fmtCost(hs.reduce((s, h) => s + h.costUsd, a.costUsd))] as [string, string]] : []), ...(failed ? [['ran', elapsed(a, now)] as [string, string]] : []),
     ...(a.usuallyMin == null ? [] : [['usually', `${a.usuallyMin}m`] as [string, string]])]
   body += `<rect x="${n(x)}" y="${y}" width="${n(W - x - PAD)}" height="1" class="track"/>`
   // Whole items per line; "usually" goes first, when it alone would take another line.
@@ -366,8 +370,9 @@ const helper = (a: CrewAgent, walk: boolean, depth: 1 | 2, W: number, now: numbe
   ] }
 }
 
-const kids = (item: Extract<PaneItem, { kind: 'kids' }>, W: number): El => {
-  const rs: Run[] = [[`${item.count} helpers`, 'muted'], ...(item.need ? [[` · ${item.need} needs you`, 'er'] as Run] : []), ...(item.failed ? [[` · ${item.failed} failed`, 'er'] as Run] : [])]
+const kids = (item: Extract<PaneItem, { kind: 'kids' }>, W: number, cost: boolean): El => {
+  // The cost goes last, so a narrow pane cuts it before an alert.
+  const rs: Run[] = [[`${item.count} helpers`, 'muted'], ...(item.need ? [[` · ${item.need} needs you`, 'er'] as Run] : []), ...(item.failed ? [[` · ${item.failed} failed`, 'er'] as Run] : []), ...(cost ? [[` · ${fmtCost(item.costUsd)}`, 'muted'] as Run] : [])]
   const body = chevron(CRAB + GAP, 6, 10, !item.shut) + runs(CRAB + GAP + 16, 15, 11, rs, W - CRAB - GAP - 16)
   return image(`kids-${item.parentId}`, { source: doc(W, 22, body), alt: rs.map(r => r[0]).join('') + (item.shut ? ', folded' : ', open'), width: n(W), height: 22, press: `kids:${item.parentId}` }, false)
 }
@@ -461,7 +466,7 @@ const drawItem = (item: PaneItem, W: number, now: number, still: boolean, edge =
     case 'offer': return offerRow(item.offer, W)
     case 'drawer': return drawer(item.agent, W, now, still, cost)
     case 'helper': return helper(item.agent, item.walk, item.depth, W, now, edge, still)
-    case 'kids': return kids(item, W)
+    case 'kids': return kids(item, W, cost)
     case 'ended': return endedRow(item.agent, W, now, still)
     case 'bg': return bgRow(item.row, W, now, !!item.rule, clock)
     case 'more': return image(`more-${item.section}`, { source: doc(W, 22, text(CRAB + GAP, 15, 'muted', 12, `+${item.count} more`)),

@@ -48,7 +48,7 @@ const agentOf = (i: CrewInput, r: SavvyRun): CrewAgent => {
     eta: i.etaOf(r, (r.endedAt ?? Math.max(i.now, r.startedAt)) - r.startedAt), usuallyMin: i.usuallyOf(r),
     startedAt: r.startedAt, endedAt: r.endedAt,
     waitingSince: state === 'need' ? (asks.length ? Math.max(...asks) : r.startedAt) : undefined,
-    contextPct: r.contextMax > 0 ? Math.round((r.contextTokens / r.contextMax) * 100) : 0,
+    contextPct: r.contextMax > 0 ? Math.round((r.contextTokens / r.contextMax) * 100) : 0, contextMax: r.contextMax,
     costUsd: r.costUsd, helpers: [], log,
   }
 }

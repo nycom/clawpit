@@ -28,7 +28,7 @@ test('paneLayout: an open drawer follows its row; helpers follow unless shut', (
   expect(rev.slice(rev.indexOf('row:rev'), rev.indexOf('kids:rev') + 1)).toEqual(['row:rev', 'drawer:rev', 'helper:k2', 'helper:k1', 'kids:rev'])
   const shut = paneLayout(crewOf(input('helpers')), STATES.helpers.ui, noLoops, unit)
   expect(shut.some(i => i.kind === 'helper')).toBe(false)
-  expect(shut.find(i => i.kind === 'kids')).toEqual({ kind: 'kids', parentId: 'rev', count: 2, failed: 0, shut: true })
+  expect(shut.find(i => i.kind === 'kids')).toEqual({ kind: 'kids', parentId: 'rev', count: 2, failed: 0, shut: true, costUsd: expect.any(Number) })
   expect(paneLayout(crewOf(input('failed')), STATES.failed.ui, noLoops, unit).find(i => i.kind === 'kids')).toMatchObject({ count: 2, failed: 1, shut: false })
 })
 
@@ -59,9 +59,11 @@ test('paneLayout: a helper of a helper follows it one level deeper; the toggle c
   const open = paneLayout(crew, STATES.hydra.ui, noLoops, unit)
   expect(open.map(line).filter(l => l.startsWith('helper') || l.startsWith('kids'))).toEqual(['helper:k2', 'helper:k1', 'helper:k3', 'kids:rev'])
   expect(open.filter(i => i.kind === 'helper').map(i => i.kind === 'helper' && i.depth)).toEqual([1, 1, 2])
-  expect(open.find(i => i.kind === 'kids')).toEqual({ kind: 'kids', parentId: 'rev', count: 3, failed: 1, shut: false })
+  // costUsd: all three helpers, the nested k3 too.
+  const all = ['k1', 'k2', 'k3'].reduce((sum, id) => sum + runs.find(r => r.id === id)!.costUsd, 0)
+  expect(open.find(i => i.kind === 'kids')).toEqual({ kind: 'kids', parentId: 'rev', count: 3, failed: 1, shut: false, costUsd: all })
   const shut = paneLayout(crew, { ...STATES.hydra.ui, shut: ['ended', 'rev'] }, noLoops, unit)
-  expect(shut.find(i => i.kind === 'kids')).toEqual({ kind: 'kids', parentId: 'rev', count: 3, failed: 1, need: 1, shut: true })
+  expect(shut.find(i => i.kind === 'kids')).toEqual({ kind: 'kids', parentId: 'rev', count: 3, failed: 1, need: 1, shut: true, costUsd: all })
 })
 
 test('paneLayout: a session need asked after the waiting agents is never cut, even when they are', () => {
