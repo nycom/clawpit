@@ -135,6 +135,20 @@ test('pane: an ended failed row has the cross and failed after m:ss; a done one 
   expect(words(done)).toBe('docs pass 1:05 Haiku 5.5'); expect(src(done)).toContain('M2.5 6.3 5 8.8l4.5-5.3'); expect(src(done)).toMatch(/class="okText"[^>]*>1:05</)
 })
 
+test('pane: a done flag waves only in the 3 s after the run ends, then is drawn still', () => {
+  const v = paneViewOf('endedOpen'), a = v.crew.ended[0]!, rev = v.crew.agents.find(x => x.helpers.length)!, h = rev.helpers[0]!
+  const ended = (endedAt: number, still = false) => src(find(paneTree({ ...v, still, crew: { ...v.crew, ended: [{ ...a, endedAt }] } }), `ended-${a.id}`))
+  expect(ended(v.now - 1000)).toContain('class="flag"')
+  for (const s of [ended(v.now - 3000), ended(v.now - 335_000), ended(v.now - 1000, true)]) { expect(s).not.toContain('class="flag"'); expect(s).not.toContain('animation') }
+  // A done helper under a live parent: the same rule.
+  const helper = (endedAt: number) => {
+    const done = { ...h, state: 'ended' as const, prop: 'done' as const, endedAt }
+    return src(find(paneTree(withAgents(v, as => as.map(x => (x.id === rev.id ? { ...x, helpers: [done, ...x.helpers.slice(1)] } : x)))), `crab-${h.id}`))
+  }
+  expect(helper(v.now - 1000)).toContain('class="flag"')
+  expect(helper(v.now - 60_000)).not.toContain('class="flag"')
+})
+
 test('pane: the empty state', () => {
   const t = paneTree(paneViewOf('emptyPane'))
   expect(t.props!.key).toBe('clawpit-pane'); expect(t.children!.length).toBe(1)

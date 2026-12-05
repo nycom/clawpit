@@ -28,7 +28,7 @@ const propArt = (prop: Prop, onRed: boolean): string => {
   }
 }
 
-// `still` drops the flag's one-shot wave (the animations setting off).
+// `still` drops the flag's one-shot wave: the animations setting is off, or the run ended over MOTION.flagMs ago.
 const flag = (still: boolean) => `<rect x="24" y="5" width="1" height="10" class="crab"/><g${still ? '' : ' class="flag"'}><rect x="25" y="5" width="8" height="5" fill="#fff"/>`
   + ([[25, 5], [29, 5], [27, 6], [31, 6], [25, 7], [29, 7]] as const).map(([x, y]) => fixed(x, y, 2, 1, '#111')).join('') + '</g>'
 

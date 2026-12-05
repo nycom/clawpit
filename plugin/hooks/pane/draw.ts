@@ -69,6 +69,9 @@ const blocks = (x: number, y: number, done: number, total: number, tone: Role | 
   const k = blockCount(total), d = total > 0 ? Math.round((Math.min(done, total) * k) / total) : 0
   return k ? `<g transform="translate(${n(x - blocksWidth(total))} ${y})">${stepBlocks(d, k, tone)}</g>` : ''
 }
+// The done flag's wave is a one-shot the desktop replays whenever it redraws the image, so it waves only in the
+// flagMs after the run ends and is drawn still from then on.
+const flagStill = (a: CrewAgent, now: number, still: boolean) => still || a.endedAt === undefined || now - a.endedAt >= MOTION.flagMs
 const elapsed = (a: CrewAgent, now: number) => fmtClock((a.endedAt ?? now) - a.startedAt)
 const waiting = (a: CrewAgent, now: number) => minutes(now - (a.waitingSince ?? a.startedAt))
 const reading = (a: CrewAgent, now: number): Run[] =>
@@ -247,9 +250,9 @@ const offerRow = (o: Offer, W: number): El => {
   ] }
 }
 
-const runningRow = (a: CrewAgent, walk: boolean, open: boolean, W: number, now: number, edge: number): El => {
+const runningRow = (a: CrewAgent, walk: boolean, open: boolean, W: number, now: number, edge: number, still: boolean): El => {
   const h = SIZE.row, BW = W - CRAB, textW = rowRoom(W, edge), rx = BW - PAD - CHEV - GAP, tw = tagWidth(a.role), { titleW, read } = plainRead(a, now, 13, r => rowRoom(W, r), edge)
-  const crabSvg = withCrab(svg(CRAB, h, ''), crab({ role: a.role, prop: a.prop, walk, size: 'M' }), 2, 10)
+  const crabSvg = withCrab(svg(CRAB, h, ''), crab({ role: a.role, prop: a.prop, walk, size: 'M', still: flagStill(a, now, still) }), 2, 10)
   // A note ("3 failed tries", "slower") that will not fit beside the tag takes the tag's slot; the crab still shows the role.
   const act = activityRuns(a, now), [note] = act, noTag = note[1] === 'warn' && textWidth(note[0].replace(/ · $/, ''), 12) > textW - tw - 4
   const ax = noTag ? GAP : GAP + tw + 4, aw = textW - (ax - GAP), { tip, cut } = activityLine(a, now, act, aw, 12)
@@ -336,7 +339,7 @@ const helper = (a: CrewAgent, walk: boolean, depth: 1 | 2, W: number, now: numbe
   const tint = (x: number, w: number) => (alert ? `<rect x="${x}" y="0" width="${n(w)}" height="${h}" rx="8" class="needTint"/>` : '')
   // A nested helper keeps its parent's tree line and reaches its indented crab with a longer branch.
   const tree = `${tint(20 + indent, HELPER_CRAB - 12)}<rect x="12" y="0" width="1.5" height="${h}" class="track"/><rect x="12" y="15.25" width="${9 + indent}" height="1.5" class="track"/>`
-  const crabSvg = withCrab(svg(cw, h, tree), crab({ role: a.role, prop: a.prop, walk, size: 'S', still }), 23.25 + indent, 5.5)
+  const crabSvg = withCrab(svg(cw, h, tree), crab({ role: a.role, prop: a.prop, walk, size: 'S', still: flagStill(a, now, still) }), 23.25 + indent, 5.5)
   const read: Run[] = need ? [[col.brief ? age : `waiting ${age}`, 'er', 600]] : failed ? [['failed', 'er', 600]] : plain!.read
   // Laid out at the words' column, so the age-only step widens the question, not the title; never under MIN_CUT of it.
   const titleW = need ? Math.max(titleRoom(helperRoom(W, depth, own)), Math.min(keepWidth(title, 12), textW)) : textW
@@ -388,7 +391,7 @@ const endedRow = (a: CrewAgent, W: number, now: number, still: boolean): El => {
   const title = fit(words, W - PAD - Math.max(sw + 14, model ? textWidth(model, MODEL_PX) : 0) - CRAB - GAP, 12)
   const body = text(CRAB, 19, 'muted', 12, title) + `<g transform="translate(${n(ix)} 4)">${icon(failed ? 'cross' : 'check', 10, `s-${cls}`)}</g>` + text(W - PAD, 13, cls, 12, status, { anchor: 'end' })
     + modelLine(W - PAD, 26, model)
-  const source = withCrab(doc(W, h, body), crab({ role: a.role, prop: failed ? 'fail' : 'done', walk: false, size: 'S', still }), 1.25, 4.5)
+  const source = withCrab(doc(W, h, body), crab({ role: a.role, prop: failed ? 'fail' : 'done', walk: false, size: 'S', still: flagStill(a, now, still) }), 1.25, 4.5)
   return image(`ended-${a.id}`, { source, alt: `${title} ${status}${modelAlt(a)}`, width: n(W), height: h, press: `row:${a.id}`, hover: true }, false)
 }
 
@@ -464,7 +467,7 @@ const drawItem = (item: PaneItem, W: number, now: number, still: boolean, edge =
   switch (item.kind) {
     case 'head': return head(item.crew, W, cost)
     case 'section': return section(item, W)
-    case 'row': return item.agent.state === 'need' || item.agent.state === 'failed' ? alertRow(item.agent, item.ring, item.open, W, now) : runningRow(item.agent, item.walk, item.open, W, now, edge)
+    case 'row': return item.agent.state === 'need' || item.agent.state === 'failed' ? alertRow(item.agent, item.ring, item.open, W, now) : runningRow(item.agent, item.walk, item.open, W, now, edge, still)
     case 'session': return sessionRow(item, W, now)
     case 'offer': return offerRow(item.offer, W)
     case 'drawer': return drawer(item.agent, W, now, still, cost)
