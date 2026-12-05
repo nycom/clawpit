@@ -600,7 +600,7 @@ test('pane: an alert row keeps the running rows\' gap, 16 px, between its text a
     for (const k of keys(t).filter(x => /^row-|^session$/.test(x))) {
       const e = find(t, k)!
       if (!src(e).includes('class="needTint"')) continue
-      const ts = [...src(e).matchAll(TEXT)].map(m => ({ x: +m[1], y: +m[2], w: textWidth(unescape(m[7]), +m[3], m[5] ? 600 : 400), end: !!m[6] }))
+      const ts = [...src(e).matchAll(TEXT)].map(([, x = '', y = '', size = '', , wt, end, s = '']) => ({ x: +x, y: +y, w: textWidth(unescape(s), +size, wt ? 600 : 400), end: !!end }))
       // Texts whose lines overlap: baselines under 10 px apart.
       for (const r of ts.filter(x => x.end)) for (const l of ts.filter(x => !x.end && Math.abs(x.y - r.y) < 10))
         expect(`${s} ${columns} ${k} y${l.y}/${r.y}: ${r.x - r.w - (l.x + l.w) >= 16}`).toBe(`${s} ${columns} ${k} y${l.y}/${r.y}: true`)
