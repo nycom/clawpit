@@ -14,12 +14,15 @@ const ROLE_WORD = new RegExp(String.raw`(?<![a-z0-9_])(?:(implement(?:s|ed|ing|a
   + String.raw`|(review(?:s|ed|ing|ers?)?|recheck(?:s|ed|ing)?|audit(?:s|ed|ing)?)|(tests?|tested|testing|validat(?:e|es|ed|ing|ion)|e2e|verif(?:y|ies|ied|ying|ication))`
   + String.raw`|(design(?:s|ed|ing)?|plan(?:s|ned|ning)?|specs?))(?![a-z0-9_])`)
 const ROLE_OF_WORD: Role[] = ['implement', 'review', 'test', 'design']
+// Writing work (copy, docs, a draft) makes something, so it is implement; only where no role word above names it, so
+// "write the e2e tests" stays test.
+const WRITE_WORD = new RegExp(String.raw`(?<![a-z0-9_])(?:copy|(?:re)?writ(?:e|es|ing|ten)|wrote|drafts?|drafted|drafting|docs?|document(?:s|ed|ing|ation)?)(?![a-z0-9_])`)
 
 export const roleOf = (type: string, description: string): Role => {
   const byType = ROLE_OF_TYPE.get(type.replace(/^[^:]*:/, '')) ?? (type.endsWith('code-reviewer') ? 'review' : undefined)
   if (byType) return byType
-  const m = ROLE_WORD.exec(description.toLowerCase())
-  return (m && ROLE_OF_WORD[m.slice(1).findIndex(Boolean)]) ?? 'explore'
+  const d = description.toLowerCase(), m = ROLE_WORD.exec(d)
+  return (m && ROLE_OF_WORD[m.slice(1).findIndex(Boolean)]) ?? (WRITE_WORD.test(d) ? 'implement' : 'explore')
 }
 
 const PROP_OF: Partial<Record<ActivityKind, Prop>> = { search: 'search', browse: 'search', read: 'read', edit: 'write', think: 'think' }

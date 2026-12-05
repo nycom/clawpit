@@ -199,6 +199,14 @@ test('crewOf: an ended run that failed is not counted done', () => {
   expect(crewOf(input('idle', { runs: [ended, ok] })).counts).toMatchObject({ failed: 0, running: 0, done: 1 })
 })
 
+test('roleOf: writing work with no other role word is implement, not explore', () => {
+  expect(roleOf('savvy-flow:savvy-medium', 'Pricing copy')).toBe('implement')
+  for (const d of ['write the changelog', 'rewrites nothing, drafts the intro', 'Release notes docs', 'documentation pass']) expect(roleOf('general-purpose', d)).toBe('implement')
+  // Another role word still decides, wherever it sits, and a writing word counts only whole.
+  expect(roleOf('general-purpose', 'write the e2e tests')).toBe('test'); expect(roleOf('general-purpose', 'draft the design')).toBe('design')
+  expect(roleOf('general-purpose', 'look at the copyright headers')).toBe('explore'); expect(roleOf('Explore', 'docs pass')).toBe('explore')
+})
+
 test('roleOf: a role word counts only whole, never inside another word', () => {
   expect(roleOf('general-purpose', 'look at the prefix table')).toBe('explore')
   expect(roleOf('general-purpose', 'read the latest notes')).toBe('explore')
