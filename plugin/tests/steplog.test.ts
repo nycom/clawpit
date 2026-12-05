@@ -1,6 +1,6 @@
 import { test, expect } from 'claude-code/testing'
 import type { SavvyRun } from '../types'
-import { diff } from '../hooks/track/steplog'
+import { diff, toolLine } from '../hooks/track/steplog'
 
 test('steplog: a new note, a failed try, a question and a failure each add one line', () => {
   const a = { id: 'r1', status: 'running', stepDone: 1, stepTotal: 4 } as SavvyRun
@@ -41,4 +41,29 @@ test('steplog: a failure with no notes has no dangling colon', () => {
   expect(logs.r1.map(l => l.text)).toEqual(['Failed', 'Try 1 failed'])
   const h = diff({}, [a, { ...a, id: 'k' }], [a, { ...a, id: 'k', status: 'failed', description: 'x', endedAt: 48_000 }], { k: 'r1' }, 1)
   expect(h.r1[0].text).toBe('Helper "x" failed after 0:48')
+})
+
+const read = (target: string, at: number) => ({ kind: 'read' as const, verb: 'Reading', target, at })
+test('steplog: a listed run\'s tool use goes on top of its log; a repeat of the newest line does not', () => {
+  const step = { kind: 'step' as const, text: 'Seeded the fixture data.', at: 1 }
+  let logs = toolLine({ r1: [step] }, 'r1', read('hooks/x.ts', 5))
+  expect(logs.r1).toEqual([{ kind: 'tool', text: 'Reading hooks/x.ts', at: 5 }, step])
+  expect(toolLine(logs, 'r1', read('hooks/x.ts', 6))).toBe(logs)
+  logs = toolLine(logs, 'r1', { kind: 'run', verb: 'Running', target: 'npm test', at: 7 })
+  logs = toolLine(logs, 'r1', read('hooks/x.ts', 8))
+  expect(logs.r1?.map(l => l.text)).toEqual(['Reading hooks/x.ts', 'Running npm test', 'Reading hooks/x.ts', 'Seeded the fixture data.'])
+})
+test('steplog: no tool line for a run savvy does not list, the main loop, or a tool with no description', () => {
+  const logs = { r1: [] }
+  expect(toolLine(logs, 'zz', read('a.ts', 1))).toBe(logs)
+  expect(toolLine(logs, '', read('a.ts', 1))).toBe(logs)
+  expect(toolLine(logs, 'r1', { kind: 'other', verb: 'TodoWrite', target: '', at: 1 })).toBe(logs)
+})
+test('steplog: tool lines keep the thirty-line cap and leave diff as it was', () => {
+  const a = { id: 'r1', status: 'running', stepNote: 'n' } as SavvyRun
+  let logs = diff({}, [], [a], {}, 0)
+  for (let i = 0; i < 40; i++) logs = toolLine(logs, 'r1', read(`f${i}.ts`, i))
+  expect(logs.r1?.length).toBe(30); expect(logs.r1?.[0]?.text).toBe('Reading f39.ts')
+  // A diff with nothing new adds no line and drops no tool line.
+  expect(diff(logs, [a], [a], {}, 50)).toEqual(logs)
 })

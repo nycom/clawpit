@@ -21,6 +21,13 @@ test('paneLayout: the section order and the default-shut Ended', () => {
   expect(open.slice(-2).map(line)).toEqual(['section:ended', 'ended:docs']); expect(open.at(-2)).toMatchObject({ shut: false })
 })
 
+test('paneLayout: an open ended run\'s drawer follows its ended row, and folds away with Ended', () => {
+  const open = paneLayout(crewOf(input('needsYou')), { ...STATES.needsYou.ui, shut: [], open: 'docs' }, noLoops, unit)
+  expect(open.slice(-3).map(line)).toEqual(['section:ended', 'ended:docs', 'drawer:docs'])
+  const shut = paneLayout(crewOf(input('needsYou')), { ...STATES.needsYou.ui, open: 'docs' }, noLoops, unit)
+  expect(shut.some(i => i.kind === 'drawer')).toBe(false)
+})
+
 test('paneLayout: an open drawer follows its row; helpers follow unless shut', () => {
   const drawer = paneLayout(crewOf(input('drawerOpen')), STATES.drawerOpen.ui, noLoops, unit).map(line)
   expect(drawer.indexOf('drawer:imp')).toBe(drawer.indexOf('row:imp') + 1)
