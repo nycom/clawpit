@@ -413,7 +413,8 @@ export const register: Register = (on, options) => {
       const isError = out.deny !== undefined || out.isError === true
       mem.facts = onTool(mem.facts, { tool: e.tool, agentId: e.agentId, input: e as Record<string, unknown>, result: out.result, isError, at })
       const act = e.agentId ? mem.facts.activity[e.agentId] : undefined
-      if (e.agentId && act) mem.logs = toolLine(mem.logs, e.agentId, act)
+      // A denied call never ran, so it is not logged.
+      if (e.agentId && act && out.deny === undefined) mem.logs = toolLine(mem.logs, e.agentId, act)
       if (!isError) mem.turn = onLines(mem.turn, linesOf(e.tool, out.result))
       const r = (out.result ?? {}) as { stdout?: unknown; stderr?: unknown }
       const t = e.tool === 'Bash' ? parseTests(str((e as { command?: unknown }).command), str(r.stdout), str(r.stderr), at) : null
