@@ -275,6 +275,21 @@ const runningRow = (a: CrewAgent, walk: boolean, open: boolean, W: number, now: 
   ] }
 }
 
+// The error line in lines of at most `per` characters: broken at a space from halfway along, else after the last ':' '/'
+// '.' ',' ';' '=' or '-' in reach, else at the space, so a number or a path splits only where it must; a token longer
+// than a line breaks anywhere.
+export const monoLines = (s: string, per: number): string[] => {
+  const out: string[] = []
+  let rest = s
+  while (rest.length > per) {
+    const sp = rest.slice(0, per + 1).lastIndexOf(' '), pu = Math.max(...[...':/.,;=-'].map(c => rest.slice(0, per).lastIndexOf(c)))
+    if (sp > 0 && (sp >= per / 2 || pu < 0)) { out.push(rest.slice(0, sp)); rest = rest.slice(sp + 1); continue }
+    const cut = pu >= 0 ? pu + 1 : per
+    out.push(rest.slice(0, cut)); rest = rest.slice(cut)
+  }
+  return [...out, rest]
+}
+
 const drawer = (a: CrewAgent, W: number, now: number, still: boolean, cost: boolean): El => {
   const hs = helpersOf(a)   // nested helpers too: 'with helpers' is the whole subtree's cost
   const x = CRAB + GAP + 12, textW = W - x - GAP - 38 - PAD, failed = a.prop === 'fail'
@@ -290,7 +305,7 @@ const drawer = (a: CrewAgent, W: number, now: number, still: boolean, cost: bool
     y += lines.length * 17 + 6
     const err = i === errAt ? clean(a.errorLine, 200) : ''
     if (err) {
-      const per = Math.max(8, Math.floor((W - x - PAD - 16) / 6.6)), chunks = err.match(new RegExp(`.{1,${per}}`, 'g'))!  // monospace wraps anywhere
+      const per = Math.max(8, Math.floor((W - x - PAD - 16) / 6.6)), chunks = monoLines(err, per)
       entry += `<rect x="${n(x)}" y="${y}" width="${n(W - x - PAD)}" height="${chunks.length * 15 + 8}" rx="6" class="wash"/>`
         + chunks.map((c, k) => text(x + 8, y + 15 + k * 15, 'fg', 11, c, { family: MONO })).join('')
       y += chunks.length * 15 + 14

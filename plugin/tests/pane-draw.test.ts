@@ -1,6 +1,6 @@
 import { test, expect } from 'claude-code/testing'
 import type { CrewAgent } from '../types'
-import { INSTALL_SAVVY, paneTree, type El } from '../hooks/pane/draw'
+import { INSTALL_SAVVY, monoLines, paneTree, type El } from '../hooks/pane/draw'
 import { ENGINE_MAX, HOST_MAX } from '../hooks/pane/layout'
 import { pickLoops } from '../hooks/loops'
 import { fmtCost, modelLabel, textWidth } from '../hooks/text'
@@ -147,6 +147,18 @@ test('pane: a done flag waves only in the 3 s after the run ends, then is drawn 
   }
   expect(helper(v.now - 1000)).toContain('class="flag"')
   expect(helper(v.now - 60_000)).not.toContain('class="flag"')
+})
+
+test('pane: the error line wraps at a space or after punctuation before it breaks inside a token', () => {
+  const mono = (columns: number) => {
+    const v = paneViewOf('failed', { columns }), d = find(paneTree({ ...v, ui: { ...v.ui, open: 'e2e' } }), 'drawer-e2e')!
+    return [...src(d).matchAll(/font-family="[^"]*monospace"[^>]*>([^<]*)</g)].map(m => m[1])
+  }
+  expect(mono(28)).toEqual(['connect ECONNREFUSED', '127.0.0.1:5432'])
+  expect(monoLines('at /very/long/path/to/file.ts:12:5', 23)).toEqual(['at /very/long/path/to/', 'file.ts:12:5'])
+  expect(monoLines('connect ECONNREFUSED 127.0.0.1:5432', 26)).toEqual(['connect ECONNREFUSED', '127.0.0.1:5432'])
+  expect(monoLines('abcdefghijklmnopqrstuvwxyz', 10)).toEqual(['abcdefghij', 'klmnopqrst', 'uvwxyz'])
+  expect(monoLines('short', 10)).toEqual(['short'])
 })
 
 test('pane: the empty state', () => {
