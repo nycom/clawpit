@@ -1,0 +1,52 @@
+The scripted run that captured savvy-captured.ts. It is a test file for savvy-progress's own harness: put it in
+plugins/savvy-progress/tests/ of a claude-kit checkout at tag savvy-progress-v1.6.0, run `claude plugin test .` there, and
+take the JSON after the CAPTURE line. It is kept here as text so clawpit's test runner leaves it alone.
+
+import { mock, test } from 'claude-code/testing'
+import { bash, end, setup, spawn, T0 } from './drawing'
+
+// Scratch only: drives savvy-progress 1.6.0 through a run and prints the last value it wrote to each of its atoms.
+test('capture', { options: { sessionNeed: 'both' } }, async ($, on) => {
+  const clock = setup(on)
+  mock.env(on, { HOME: '/h' })
+  on('fs.stat', () => { throw new Error('ENOENT') })
+  on('session.start', (_$, e) => ({ cwd: e.cwd }))
+  on('tool.register', (_$, e) => ({ value: { tool: e.name } }))
+  on('command.register', (_$, e) => ({ value: { command: e.name } }))
+  on('ui.toast', () => ({ value: undefined }))
+  on('classic.Stop', () => ({}))
+  on('classic.SessionStart', () => ({}))
+  on('tool.call', { tool: 'CronCreate' }, () => ({ result: { id: 'c1', humanSchedule: 'every 5 minutes', recurring: true } }))
+  on('tool.call', { tool: 'CronList' }, () => ({ result: { jobs: [{ id: 'c1', nextFireAt: T0 + 300_000 }] } }) as never)
+  on('tool.call', { tool: 'ScheduleWakeup' }, () => ({ result: { scheduledFor: T0 + 720_000, clampedDelaySeconds: 720, wasClamped: false } }) as never)
+  on('turn.step', async function* (_$, e) { return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], usage: { model: 'claude-opus-5-5', input_tokens: 4000, output_tokens: 300 } } as never })
+  let open = () => {}
+  on('tool.call', { tool: 'AskUserQuestion' }, async () => { await new Promise<void>(r => (open = r)); return { result: { answers: {} } } as never })
+  const last: Record<string, unknown> = {}
+  on('state.set', (_$, e, next) => {
+    const k = e as { plugin?: string; key?: string; value?: unknown }
+    if (k.plugin === 'savvy-progress' && k.key && !(k.key === 'need' && k.value == null)) last[k.key] = k.value
+    return next(e)
+  })
+  await $.session.start({ cwd: '/tmp', surface: 'desktop', isInteractive: true } as never)
+  await $.tool.call({ tool: 'mcp__savvy-progress__progress', title: 'Ship the cache fix', total: 3, tasks: [{ title: 'Read the cache code' }, { title: 'Fix the eviction bug' }, { title: 'Run the tests' }] } as never)
+    await spawn($, 'Read the cache code merge', 'Explore')
+  await clock.advance(60_000)
+  await spawn($, 'fix the eviction bug', 'savvy-flow:savvy-careful')
+  await $.tool.call({ tool: 'mcp__savvy-progress__step', agentId: 'w2', total: 4, done: 2, note: 'writing the test' } as never)
+  for await (const _ of $.turn.step({ turnId: 'w2', index: 0, model: 'claude-opus-5-5', effort: 'high', messageCount: 1, agentId: 'w2' } as never)) void _
+  await spawn($, 'run the tests', 'general-purpose')
+  await $.tool.call({ tool: 'mcp__savvy-progress__step', agentId: 'w3', total: 3, done: 1, failed: true, reason: 'Postgres is down', error: 'connect ECONNREFUSED 127.0.0.1:5432' } as never)
+  await $.tool.call({ tool: 'mcp__savvy-progress__step', agentId: 'w3', done: 1, blocked: 'Which database should the tests use?' } as never)
+  await clock.advance(60_000)
+  await end($, 'w1', 'answer', false)
+  await bash($)
+  await bash($, 'npm test -- --watch')
+  await $.prompt.submit({ text: '<task-notification>\n<task-id>b2</task-id>\n<status>failed</status>\n<summary>exit 1</summary>\n</task-notification>', origin: { kind: 'task-notification' }, wait: false } as never)
+  await $.tool.call({ tool: 'ScheduleWakeup', delaySeconds: 720, prompt: 'check CI', reason: 'check CI again' } as never)
+  await $.tool.call({ tool: 'CronCreate', cron: '*/5 * * * *', prompt: 'check the deploy', recurring: true } as never)
+  const asked = $.tool.call({ tool: 'AskUserQuestion', questions: [{ question: 'Which database?', header: 'db', options: [{ label: 'a', description: '' }, { label: 'b', description: '' }] }] } as never)
+  await new Promise(r => setTimeout(r, 50))
+  console.log('CAPTURE ' + JSON.stringify(last))
+  open(); await asked.catch(() => undefined)
+})

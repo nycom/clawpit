@@ -30,3 +30,12 @@ test('context: past three turns with no estimate, only the msgs share, or nothin
   expect(contextText({ pct: 58, msgsPct: null, turnsLeft: null, autoPct: 97, alarm: false }, 44)).toBe('')
   expect(contextText({ pct: 58, msgsPct: 34, turnsLeft: 7, autoPct: 97, alarm: false }, 2)).toBe('learning your pace')
 })
+// Since Claude Code 2.1.334 most 1M models get an automatic window of about 400k that compacts at about 367k. This assumes
+// the breakdown reports the 400k window as rawMaxTokens; no real 2.1.334+ breakdown is captured yet.
+test('context: a 400k window that compacts at 367k alarms at 86% and counts turns down to 367k', () => {
+  const b = bd({ percentage: 86, totalTokens: 344_000, rawMaxTokens: 400_000, autoCompactThreshold: 367_000, categories: [] })
+  const c = contextOf({ percent: 34, breakdown: b }, [290_000, 310_000, 330_000, 344_000])!   // deltas 20k, 20k, 14k -> median 20k; (367k-344k)/20k = 1.15
+  expect(c).toEqual({ pct: 86, msgsPct: null, turnsLeft: 1, autoPct: 92, alarm: true })
+  expect(contextText(c, 44)).toBe('auto-compacts at 92%')
+  expect(contextOf({ breakdown: { ...b, percentage: 84 } }, [])!.alarm).toBe(false)   // the alarm starts at 85, seven under 92
+})
