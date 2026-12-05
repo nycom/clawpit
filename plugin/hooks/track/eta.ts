@@ -33,8 +33,10 @@ export const estimate = (h: History, keys: readonly string[], elapsedMs: number)
 }
 
 // The run's own key only (keys[0]): a coarser level pools other stages and tasks, so a 20-minute build would read the
-// minute its type's quick lookups take. A median under a minute is 0, drawn "<1m"; under three runs of its own, null.
+// minute its type's quick lookups take. A key with no stage pools every unstaged task of its type and model, so it has no
+// figure either. A median under a minute is 0, drawn "<1m"; under three runs of its own, null.
 export const usually = (h: History, keys: readonly string[]): number | null => {
+  if (keys[0]?.endsWith(' · ')) return null
   const s = finest(h, keys.slice(0, 1))
   if (!s) return null
   const med = median(s)

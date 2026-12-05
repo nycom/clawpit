@@ -43,6 +43,11 @@ test('eta: usually reads only the run\'s own key, never a coarser level that poo
   expect(usually({ [keys[0]!]: [1_227_000], 'a · m': [7_000, 9_000, 33_000, 33_000, 1_227_000], a: [7_000, 33_000, 40_000] }, keys)).toBeNull()
   expect(usually({ [keys[0]!]: [600_000, 1_227_000, 900_000], 'a · m': [7_000, 9_000, 33_000] }, keys)).toBe(15)
 })
+test('eta: usually has no figure for a run whose description names no stage, since that key pools unrelated tasks', () => {
+  const keys = keysOf('a', 'm', 'Pricing copy')
+  expect(keys[0]).toBe('a · m · ')
+  expect(usually({ [keys[0]]: [7_000, 9_000, 33_000, 1_227_000], 'a · m': [7_000, 9_000, 33_000] }, keys)).toBeNull()
+})
 test('eta: a median under a minute is 0, never rounded up to a minute', () => {
   expect(usually({ k: [20_000, 33_000, 45_000] }, ['k'])).toBe(0)
   expect(usually({ k: [60_000, 90_000, 120_000] }, ['k'])).toBe(2)
