@@ -8,7 +8,7 @@ import { panelTree, type PanelView } from './panel/draw'
 import type { El } from './draw'
 import { benchTree, paneTree, type PaneView } from './pane/draw'
 import { emptyFacts, isEdit, linesOf, onThink, onTool, type Facts } from './track/activity'
-import { diff, type Logs } from './track/steplog'
+import { diff, toolLine, type Logs } from './track/steplog'
 import { parseTests } from './track/tests'
 import { STAGES, estimate, keysOf, record, usually, type History } from './track/eta'
 import { emptyTurn, IDLE_ARM_MS, isArmed, onComplete, onCost, onLines, onStart, tokensOf, type TurnState } from './track/turn'
@@ -412,6 +412,8 @@ export const register: Register = (on, options) => {
       const at = await $.clock.now()
       const isError = out.deny !== undefined || out.isError === true
       mem.facts = onTool(mem.facts, { tool: e.tool, agentId: e.agentId, input: e as Record<string, unknown>, result: out.result, isError, at })
+      const act = e.agentId ? mem.facts.activity[e.agentId] : undefined
+      if (e.agentId && act) mem.logs = toolLine(mem.logs, e.agentId, act)
       if (!isError) mem.turn = onLines(mem.turn, linesOf(e.tool, out.result))
       const r = (out.result ?? {}) as { stdout?: unknown; stderr?: unknown }
       const t = e.tool === 'Bash' ? parseTests(str((e as { command?: unknown }).command), str(r.stdout), str(r.stderr), at) : null

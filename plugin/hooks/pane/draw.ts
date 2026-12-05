@@ -386,7 +386,7 @@ const endedRow = (a: CrewAgent, W: number, now: number, still: boolean): El => {
   const body = text(CRAB, 19, 'muted', 12, title) + `<g transform="translate(${n(ix)} 4)">${icon(failed ? 'cross' : 'check', 10, `s-${cls}`)}</g>` + text(W - PAD, 13, cls, 12, status, { anchor: 'end' })
     + modelLine(W - PAD, 26, model)
   const source = withCrab(doc(W, h, body), crab({ role: a.role, prop: failed ? 'fail' : 'done', walk: false, size: 'S', still }), 1.25, 4.5)
-  return image(`ended-${a.id}`, { source, alt: `${title} ${status}${modelAlt(a)}`, width: n(W), height: h }, false)
+  return image(`ended-${a.id}`, { source, alt: `${title} ${status}${modelAlt(a)}`, width: n(W), height: h, press: `row:${a.id}`, hover: true }, false)
 }
 
 // A background row: its kind's icon in the crab slot, the title on the agents' title x, a two-line reading on the agents'

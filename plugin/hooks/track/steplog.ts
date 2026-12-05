@@ -1,4 +1,4 @@
-import type { LogLine, SavvyRun } from '../../types'
+import type { Activity, LogLine, SavvyRun } from '../../types'
 import { oneLine } from '../text'
 
 export type Logs = Record<string, LogLine[]>  // by run id
@@ -27,4 +27,12 @@ export const diff = (logs: Logs, prev: SavvyRun[], next: SavvyRun[], parents: Re
     }
   }
   return out
+}
+
+// A worker's tool use, for the many that never report a step: only a run savvy lists has a log (diff gives each one),
+// a tool with no description adds nothing, and a repeat of the newest line is dropped, so a run of reads stays one line.
+export const toolLine = (logs: Logs, id: string, a: Activity): Logs => {
+  const old = logs[id], text = oneLine(`${a.verb} ${a.target}`).slice(0, 200)
+  if (!old || a.kind === 'other' || (old[0]?.kind === 'tool' && old[0].text === text)) return logs
+  return { ...logs, [id]: [{ kind: 'tool' as const, text, at: a.at }, ...old].slice(0, 30) }
 }

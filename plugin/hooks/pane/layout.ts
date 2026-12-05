@@ -57,7 +57,8 @@ export const paneLayout = (crew: Crew, ui: Ui, loops: LoopPlan, cost: (item: Pan
   if (crew.ended.length) {
     const shut = ui.shut.includes('ended')
     groups.push({ head: { kind: 'section', name: 'ended', count: crew.ended.length, shut }, name: 'ended', count: crew.ended.length,
-      body: shut ? [] : crew.ended.map(agent => ({ item: { kind: 'ended', agent }, fixed: false, agents: 1 })) })
+      body: shut ? [] : crew.ended.flatMap((agent): Part[] => [{ item: { kind: 'ended', agent }, fixed: false, agents: 1 },
+        ...(ui.open === agent.id ? [{ item: { kind: 'drawer', agent } as PaneItem, fixed: true, agents: 0 }] : [])]) })
   }
 
   const head: PaneItem = { kind: 'head', crew }
