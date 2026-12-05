@@ -26,7 +26,7 @@ const text = (x: number, y: number, cls: string, size: number, s: string, o: { w
   `<text x="${n(x)}" y="${n(y)}" class="${cls}" font-size="${size}"${o.weight ? ` font-weight="${o.weight}"` : ''}${o.anchor ? ` text-anchor="${o.anchor}"` : ''}${o.family ? ` font-family="${o.family}"` : ''}>${xml(s)}</text>`
 const runsWidth = (rs: Run[], size: number) => rs.reduce((w, [s, , wt]) => w + textWidth(s, size, wt ?? 400), 0)
 const MIN_CUT = 8   // a cut fragment shorter than this reads as noise, so it is dropped
-const FEW_CHARS = 5   // what an alert row's why may give up on its second line to a model's full name
+const FEW_CHARS = 5   // what an alert row's why or an ended title may give up to a model's full name
 const short = (cut: string) => cut.endsWith('…') && [...cut.slice(0, -1).trim()].length < MIN_CUT
 // The shared cuts, minus any fragment under MIN_CUT: a bare "…" is never drawn, the alt keeps the words.
 const fit = (s: string, w: number, size: number, wt?: Weight) => { const cut = fitText(s, w, size, wt); return cut !== s && short(cut) ? '' : cut }
@@ -382,8 +382,10 @@ const helper = (a: CrewAgent, walk: boolean, depth: 1 | 2, W: number, now: numbe
   const msg = alert ? clean(need ? a.question : a.reason, TIP_MAX) || (need ? 'needs you' : 'failed') : ''
   // A question keeps at least half the text width, so a long title cannot push it out; any other helper keeps its title whole.
   const titleRoom = (textW: number) => (need ? Math.max(textW / 2, textW - runsWidth([[` ${msg}`, '', 600]], 12)) : textW)
-  // A failed helper's own column opens to the model's full name, its reason giving way; a waiting one's never costs its question.
-  const mw = modelW(a), full = need ? Math.max(mw, textWidth(`waiting ${age}`, 12, 600)) : Math.max(modelFullW(a), failedW), own = Math.min(READ, full + READ_GAP)
+  // A failed helper's own column opens to the model's full name where the pane draws it whole, its reason giving way; a
+  // waiting one's never costs its question.
+  const mw = modelW(a), nameW = names.short.has(modelLabel(a.model).name) ? mw : modelFullW(a)
+  const full = need ? Math.max(mw, textWidth(`waiting ${age}`, 12, 600)) : Math.max(nameW, failedW), own = Math.min(READ, full + READ_GAP)
   const titleFits = (r: number) => textWidth(title, 12, 600) <= helperRoom(W, depth, r)
   const col = alert ? alertColumn(titleFits, own, full, Math.max(mw, need ? textWidth(age, 12, 600) : failedW)) : { read: edge, brief: false }
   const plain = alert ? null : plainRead(a, now, 12, r => helperRoom(W, depth, r), edge)
@@ -438,11 +440,13 @@ const kids = (item: Extract<PaneItem, { kind: 'kids' }>, W: number, cost: boolea
 
 const endedRow = (a: CrewAgent, W: number, now: number, still: boolean, names: Names): El => {
   const h = SIZE.endedRow, failed = a.prop === 'fail', status = failed ? `failed after ${elapsed(a, now)}` : elapsed(a, now), cls = failed ? 'er' : 'okText'
-  // The model under the status takes the room the title leaves, at least the full reading column, else its one word; the
-  // title gives way to whichever is wider.
+  // The model under the status takes the room the title leaves, else its one word; the title gives way to whichever is
+  // wider. The full reading column is its room too where the name costs the title at most FEW_CHARS more than the word.
   const sw = textWidth(status, 12), ix = W - PAD - sw - 14, words = clean(a.title, 60)
-  const free = W - PAD - CRAB - textWidth(fit(words, ix - CRAB - GAP, 12), 12) - GAP, model = modelText(a, Math.max(sw + 14, free, READ - READ_GAP), names)
-  const title = fit(words, W - PAD - Math.max(sw + 14, model ? textWidth(model, MODEL_PX) : 0) - CRAB - GAP, 12)
+  const titleAt = (w: number) => fit(words, W - PAD - Math.max(sw + 14, w) - CRAB - GAP, 12), kept = (s: string) => [...s.replace(/…$/, '')].length
+  const cheap = kept(titleAt(textWidth(modelLabel(a.model).name, MODEL_PX))) >= kept(titleAt(modelW(a))) - FEW_CHARS
+  const free = W - PAD - CRAB - textWidth(fit(words, ix - CRAB - GAP, 12), 12) - GAP, model = modelText(a, Math.max(sw + 14, free, cheap ? READ - READ_GAP : 0), names)
+  const title = titleAt(model ? textWidth(model, MODEL_PX) : 0)
   const body = text(CRAB, 19, 'muted', 12, title) + `<g transform="translate(${n(ix)} 4)">${icon(failed ? 'cross' : 'check', 10, `s-${cls}`)}</g>` + text(W - PAD, 13, cls, 12, status, { anchor: 'end' })
     + modelLine(W - PAD, 26, model)
   const source = withCrab(doc(W, h, body), crab({ role: a.role, prop: failed ? 'fail' : 'done', walk: false, size: 'S', still: flagStill(a, now, still) }), 1.25, 4.5)

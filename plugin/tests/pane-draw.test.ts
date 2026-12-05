@@ -850,6 +850,27 @@ test('pane: a long ended title never runs under its model', () => {
   }
 })
 
+test('pane: an ended title gives a model\'s full name at most a few characters more than its one word takes', () => {
+  const title = 'docs pass and a rather longer title than most', kept = (s: string) => [...s.replace(/…$/, '')].length
+  const endedTitle = (model: string, columns: number) => {
+    const v = paneViewOf('endedOpen', { columns }), crew = { ...v.crew, ended: v.crew.ended.map(a => ({ ...a, title, model })) }
+    return unescape(/<text x="38"[^>]*>([^<]*)<\/text>/.exec(src(find(paneTree({ ...v, crew }), `ended-${crew.ended[0]!.id}`)))?.[1] ?? '')
+  }
+  for (const model of ['claude-opus-4-6-thinking', 'claude-sonnet-5-5']) for (let columns = 20; columns <= 64; columns++)
+    expect(`${model} ${columns} ${kept(endedTitle(model, columns)) >= kept(endedTitle('opus', columns)) - 5}`).toBe(`${model} ${columns} true`)
+})
+
+test('pane: a failed helper drawing its model\'s one word keeps the reason it has with that word alone', () => {
+  const drawn = (model: string, columns: number) => {
+    const e = find(paneTree(setModel(open(paneViewOf('both', { columns })), () => model)), 'helper-k2')!
+    return { model: /class="muted" font-size="10" text-anchor="end">([^<]*)</.exec(src(e))?.[1], words: drawnWords(src(e)).replace(/ Opus( 4\.6 thinking)?$/, '') }
+  }
+  for (let columns = 20; columns <= 64; columns++) {
+    const long = drawn('claude-opus-4-6-thinking', columns)
+    if (long.model === 'Opus') expect(`${columns} ${long.words}`).toBe(`${columns} ${drawn('opus', columns).words}`)
+  }
+})
+
 // The main session waiting on you: a "Claude" row in Needs you, not an agent and not pressable.
 const QUESTION = 'Ship the schema change behind a flag, or migrate every row now?'
 test('pane: a session need alone draws the head, the Needs you header and its row, never the empty state', () => {
