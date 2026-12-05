@@ -28,6 +28,10 @@ The picture below is the design mockup.
   <img alt="clawpit mockup: the panel above the prompt with gauges, the plan and agent chips, beside the Agents pane of pixel crabs" src="design/preview-dark.png">
 </picture>
 
+<img alt="The Agents pane during /agents-info demo: one agent waiting on you, four running, background shells and schedules" src="design/agents-pane-demo.png" width="405">
+
+The real Agents pane in the desktop app, playing `/agents-info demo`.
+
 ## Install
 
 ```
