@@ -1,6 +1,6 @@
 # clawpit: technical design
 
-Date: 2026-11-21 · Status: draft for the maintainer's review · Build plan: [`2026-11-21-clawpit-build-plan.md`](2026-11-21-clawpit-build-plan.md)
+Date: 2026-11-21 · Status: a dated plan, built; the code and [`docs/decisions/`](../decisions/) are the reference (marked 2026-12-05) · Build plan: [`2026-11-21-clawpit-build-plan.md`](2026-11-21-clawpit-build-plan.md)
 
 The look is locked in [`docs/decisions/`](../decisions/) and drawn in [`design/mockups-all.html`](../../design/mockups-all.html). This document says how the mod is built to match it. Where the real renderer cannot draw the mockup, the difference is listed under "Deviations from the mockup".
 

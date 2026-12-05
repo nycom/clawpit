@@ -1,0 +1,27 @@
+name: nightly
+# Both plugins on the newest Claude Code, so an engine change shows before users meet it. Gates nothing: ci.yml's pinned
+# floor stays the gate for PRs and releases. A red run here is a finding to look at, not a broken main.
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  latest:
+    name: checks (newest Claude Code)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install -g @anthropic-ai/claude-code@latest
+      - run: claude --version
+      # Each step runs whatever failed before it, so one run shows every finding.
+      # The ratchet runs validate (red if it fails) and lists the type errors that differ from the pinned CLI's, for reading.
+      - run: bash scripts/type-baseline.sh check plugin
+        if: always()
+      - run: bash scripts/type-baseline.sh check gauges
+        if: always()
+      - run: claude plugin test plugin
+        if: always()
+      - run: claude plugin test gauges
+        if: always()

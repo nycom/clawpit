@@ -16,10 +16,14 @@ jobs:
       - run: npm ci
       - run: npx playwright install chromium
       - run: npm run test:scripts
-      # Pinned: the plugin API changes between releases. Bump it on purpose.
+      # Pinned: the plugin API changes between releases. Bump it on purpose, and rewrite both type-error lists with it
+      # (bash scripts/type-baseline.sh write plugin, then gauges): their messages quote the engine's types.
       - run: npm install -g @anthropic-ai/claude-code@2.1.330
       - run: claude plugin validate plugin
       - run: claude plugin validate gauges
+      # validate prints type errors as warnings and exits 0: these fail on any type error not in the committed list.
+      - run: TYPE_BASELINE_STRICT=1 bash scripts/type-baseline.sh check plugin
+      - run: TYPE_BASELINE_STRICT=1 bash scripts/type-baseline.sh check gauges
       - run: claude plugin test plugin
       - run: claude plugin test gauges
       # Screenshot comparisons (@shot) are a local gate: baselines depend on the machine's fonts.

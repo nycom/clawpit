@@ -59,6 +59,7 @@ The decisions are in [`docs/decisions/`](docs/decisions/). Ask before bending on
 - Tests green: `claude plugin test plugin`, `claude plugin validate plugin`, `claude plugin test gauges`, `claude plugin validate gauges`, `npm run test:visual` and `npm run test:scripts`.
 - The gauges plugin (`gauges/`) carries byte copies of the panel's files: after changing any of them, run `bash scripts/sync-gauges.sh` (CI fails until the copies match).
 - Off macOS, `npm run test:visual` skips the `@shot` screenshot tests (their baselines are macOS renders) and runs the structural ones.
+- No new type errors: `bash scripts/type-baseline.sh check plugin` and `check gauges` pass. A fix shrinks the list: rerun with `write`. The lists hold for the Claude Code that CI pins; under another version `check` only shows the differences (CI sets `TYPE_BASELINE_STRICT=1`, which fails then).
 - The leak check is clean.
 - The previews are refreshed if anything visual changed.
 - The version number is bumped if what ships changed ("Releases").
