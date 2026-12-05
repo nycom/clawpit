@@ -171,6 +171,10 @@ test('pane: the error line wraps at a space or after punctuation before it break
   expect(monoLines('connect ECONNREFUSED 127.0.0.1:5432', 26)).toEqual(['connect ECONNREFUSED', '127.0.0.1:5432'])
   expect(monoLines('abcdefghijklmnopqrstuvwxyz', 10)).toEqual(['abcdefghij', 'klmnopqrst', 'uvwxyz'])
   expect(monoLines('short', 10)).toEqual(['short'])
+  // Punctuation before the space in reach does not win over that space, and a leading one is never a break.
+  expect(monoLines('Error: ' + 'a'.repeat(41), 28)).toEqual(['Error:', 'a'.repeat(28), 'a'.repeat(13)])
+  expect(monoLines('a.b cdefghijklmnopqrstuvwxyzabcdef', 20)).toEqual(['a.b', 'cdefghijklmnopqrstuv', 'wxyzabcdef'])
+  expect(monoLines('/' + 'a'.repeat(15), 10)).toEqual(['/' + 'a'.repeat(9), 'a'.repeat(6)])
 })
 
 test('pane: the empty state', () => {

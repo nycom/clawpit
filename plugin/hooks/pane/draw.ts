@@ -284,15 +284,15 @@ const runningRow = (a: CrewAgent, walk: boolean, open: boolean, W: number, now: 
 }
 
 // The error line in lines of at most `per` characters: broken at a space from halfway along, else after the last ':' '/'
-// '.' ',' ';' '=' or '-' in reach, else at the space, so a number or a path splits only where it must; a token longer
-// than a line breaks anywhere.
+// '.' ',' ';' '=' or '-' in reach that comes after the space (never one that opens the line), else at the space, so a
+// number or a path splits only where it must; a token longer than a line breaks anywhere.
 export const monoLines = (s: string, per: number): string[] => {
   const out: string[] = []
   let rest = s
   while (rest.length > per) {
     const sp = rest.slice(0, per + 1).lastIndexOf(' '), pu = Math.max(...[...':/.,;=-'].map(c => rest.slice(0, per).lastIndexOf(c)))
-    if (sp > 0 && (sp >= per / 2 || pu < 0)) { out.push(rest.slice(0, sp)); rest = rest.slice(sp + 1); continue }
-    const cut = pu >= 0 ? pu + 1 : per
+    if (sp > 0 && (sp >= per / 2 || pu < sp)) { out.push(rest.slice(0, sp)); rest = rest.slice(sp + 1); continue }
+    const cut = pu > 0 ? pu + 1 : per
     out.push(rest.slice(0, cut)); rest = rest.slice(cut)
   }
   return [...out, rest]
