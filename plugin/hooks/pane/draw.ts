@@ -26,7 +26,7 @@ const text = (x: number, y: number, cls: string, size: number, s: string, o: { w
   `<text x="${n(x)}" y="${n(y)}" class="${cls}" font-size="${size}"${o.weight ? ` font-weight="${o.weight}"` : ''}${o.anchor ? ` text-anchor="${o.anchor}"` : ''}${o.family ? ` font-family="${o.family}"` : ''}>${xml(s)}</text>`
 const runsWidth = (rs: Run[], size: number) => rs.reduce((w, [s, , wt]) => w + textWidth(s, size, wt ?? 400), 0)
 const MIN_CUT = 8   // a cut fragment shorter than this reads as noise, so it is dropped
-const FEW_CHARS = 5   // what an alert row's why or an ended title may give up to a model's full name
+const FEW_CHARS = 5   // what an alert row's why, a failed helper's reason or an ended title may give up to a model's full name
 const short = (cut: string) => cut.endsWith('…') && [...cut.slice(0, -1).trim()].length < MIN_CUT
 // The shared cuts, minus any fragment under MIN_CUT: a bare "…" is never drawn, the alt keeps the words.
 const fit = (s: string, w: number, size: number, wt?: Weight) => { const cut = fitText(s, w, size, wt); return cut !== s && short(cut) ? '' : cut }
@@ -382,12 +382,21 @@ const helper = (a: CrewAgent, walk: boolean, depth: 1 | 2, W: number, now: numbe
   const msg = alert ? clean(need ? a.question : a.reason, TIP_MAX) || (need ? 'needs you' : 'failed') : ''
   // A question keeps at least half the text width, so a long title cannot push it out; any other helper keeps its title whole.
   const titleRoom = (textW: number) => (need ? Math.max(textW / 2, textW - runsWidth([[` ${msg}`, '', 600]], 12)) : textW)
-  // A failed helper's own column opens to the model's full name where the pane draws it whole, its reason giving way; a
-  // waiting one's never costs its question.
-  const mw = modelW(a), nameW = names.short.has(modelLabel(a.model).name) ? mw : modelFullW(a)
-  const full = need ? Math.max(mw, textWidth(`waiting ${age}`, 12, 600)) : Math.max(nameW, failedW), own = Math.min(READ, full + READ_GAP)
-  const titleFits = (r: number) => textWidth(title, 12, 600) <= helperRoom(W, depth, r)
-  const col = alert ? alertColumn(titleFits, own, full, Math.max(mw, need ? textWidth(age, 12, 600) : failedW)) : { read: edge, brief: false }
+  // A failed helper's own column opens to the model's full name where the pane draws it whole and its reason loses at most
+  // FEW_CHARS to it; a waiting one's never costs its question.
+  const mw = modelW(a), titleFits = (r: number) => textWidth(title, 12, 600) <= helperRoom(W, depth, r)
+  const colAt = (nameW: number) => {
+    const full = need ? Math.max(mw, textWidth(`waiting ${age}`, 12, 600)) : Math.max(nameW, failedW), own = Math.min(READ, full + READ_GAP)
+    return { own, col: alertColumn(titleFits, own, full, Math.max(mw, need ? textWidth(age, 12, 600) : failedW)) }
+  }
+  // The reason's characters drawn at a column: whole beside the title, else cut on its own line.
+  const reasonAt = (read: number) => {
+    const w = helperRoom(W, depth, read), whole = runsWidth([[fit(title, w, 12, 600), '', 600], [' ', ''], [msg, '', 600]], 12) <= w
+    return whole ? [...msg].length : [...fit(msg, w, 12, 600).replace(/…$/, '')].length
+  }
+  const fullW = names.short.has(modelLabel(a.model).name) ? mw : modelFullW(a), wide = colAt(fullW), narrow = colAt(mw)
+  const { own, col: alertCol } = failed && reasonAt(wide.col.read) >= reasonAt(narrow.col.read) - FEW_CHARS ? wide : narrow
+  const col = alert ? alertCol : { read: edge, brief: false }
   const plain = alert ? null : plainRead(a, now, 12, r => helperRoom(W, depth, r), edge)
   const BW = W - cw, rx = BW - PAD - CHEV - GAP, textW = plain ? plain.titleW : helperRoom(W, depth, col.read)
   // The tint spans both images; each runs 8px past the seam, clipped there, so the band reads as one.

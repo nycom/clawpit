@@ -887,6 +887,16 @@ test('pane: an alert row\'s why gives a long model name at most a few characters
   }
 })
 
+test('pane: a failed helper\'s reason gives a long model name at most a few characters more than its one word takes', () => {
+  const reason = 'Release notes build failed: the changelog step found no tag to diff against'
+  // At 38 columns the full "Opus 4.6 thinking" would cut the reason to "Release notes build f…".
+  expect(withoutModel('both', 'helper-k2', 'claude-opus-4-6-thinking', 38, reason)).toContain('Release notes build failed: the…')
+  for (let columns = 20; columns <= 64; columns++) {
+    const { lost } = taken(withoutModel('both', 'helper-k2', 'opus', columns, reason), withoutModel('both', 'helper-k2', 'claude-opus-4-6-thinking', columns, reason))
+    expect(`${columns} ${lost <= 5}`).toBe(`${columns} true`)
+  }
+})
+
 // The main session waiting on you: a "Claude" row in Needs you, not an agent and not pressable.
 const QUESTION = 'Ship the schema change behind a flag, or migrate every row now?'
 test('pane: a session need alone draws the head, the Needs you header and its row, never the empty state', () => {
