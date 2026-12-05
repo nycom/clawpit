@@ -124,7 +124,7 @@ test('pane hook: the first spawn of the session opens the pane once; no later sp
   expect(w.store.get('paneAutoOpenedFor')).toBe('s2')
 })
 
-// A reload inside a running session fires no session.start; each test is a fresh load, here over the store the last load wrote.
+// A reload's session.start can come after the first observer; each test is a fresh load, here over the store the last load wrote.
 test('pane hook: after a reload in the same session, a closed pane is not reopened by itself', { plugins: [savvy] }, async ($, on) => {
   const w = setup(on, { store: { paneAutoOpenedFor: 's0' }, surfaces: ['desktop'] })
   await spawn($, 'after the reload')

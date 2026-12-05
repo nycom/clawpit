@@ -79,7 +79,7 @@ const retick = async ($: EngineInterface) => {
   ticker = p ? $.clock.every(p, () => void writeTick($)) : null
 }
 
-// Once per plugin load: a reload inside a running session fires no session.start, so the first observer runs it there.
+// Once per plugin load: a reload's session.start can come after other observers, so the first observer runs it there.
 const boot = ($: EngineInterface) => (booted ??= (async () => {
   try { const size = parseSize(await $.store.get('size')); await update($, ui, () => ({ ...UI0, size })) } catch (err) { fault('boot: store', err) }
   try { takeUsage(await $.session.usage({ breakdown: 'summary' })); await writeStats($) } catch (err) { fault('boot: usage', err) }

@@ -280,7 +280,7 @@ test('wiring: the size press cycles and persists; a bad stored size is full', as
   await ui.unmount()
 })
 
-// A plugin reload inside a running session fires no session.start: the first observer does the start-up work.
+// A plugin reload's session.start can come after other observers: the first observer does the start-up work.
 test('wiring: without session.start, the first observer on a desktop session sets takeover and restores the stored size', async ($, on) => {
   const w = setup(on, { store: { size: 'gauges' }, surfaces: ['desktop'] })
   const ui = await band($)
