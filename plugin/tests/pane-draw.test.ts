@@ -231,13 +231,14 @@ test('pane: a model shows its full name wherever it fits on its own line, in run
     const t = paneTree(withAgents(paneViewOf('hydra', { columns }), as => as.map(tested)))
     expect(`${columns} ${model(find(t, 'row-imp')!)}`).toBe(`${columns} Sonnet 5.5`)
   }
-  // A failed row whose why leaves the model's line short or free.
-  for (const columns of [24, 26, 28, 30]) {
-    const f = paneTree(withAgents(paneViewOf('failed', { columns }), as => as.map(quiet)))
+  // A failed row whose why takes one line leaves the model's line free.
+  for (const columns of [26, 28, 30]) {
+    const f = paneTree(withAgents(paneViewOf('failed', { columns }), as => as.map(a => ({ ...quiet(a), reason: 'timed out' }))))
     expect(`${columns} ${model(find(f, 'row-e2e')!)}`).toBe(`${columns} Haiku 5.5`)
   }
-  // An activity that fills its line keeps the one word.
+  // Beside words, the column holds: an activity line or a why's second line keeps the one word.
   expect(model(find(paneTree(paneViewOf('hydra', { columns: 22 })), 'row-imp')!)).toBe('Sonnet')
+  expect(model(find(paneTree(withAgents(paneViewOf('failed', { columns: 24 }), as => as.map(quiet))), 'row-e2e')!)).toBe('Haiku')
 })
 
 test('pane: a waiting helper keeps its question and a readable wait at 36 columns', () => {
