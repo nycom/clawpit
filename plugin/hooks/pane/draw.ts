@@ -84,6 +84,9 @@ const effortOf = (a: CrewAgent) => clean(a.effort, 12)
 const windowOf = (a: CrewAgent) => { const w = modelLabel(a.model).window, max = a.contextMax ?? 0; return w && max > 0 && max < 1e6 ? `${Math.round(max / 1000)}k` : w }
 const modelW = (a: CrewAgent) => textWidth(modelLabel(a.model).short, MODEL_PX)
 const modelText = (a: CrewAgent, room: number) => { const m = modelLabel(a.model); return textWidth(m.name, MODEL_PX) <= room ? m.name : m.short }
+// The model's room in a row: its column, or all the line holds right of the text drawn on the model's own line (ending at
+// `lineEnd`), less the gap a text keeps before the column. So a short or empty line never makes the name one word.
+const modelRoom = (col: number, rx: number, lineEnd: number) => Math.max(col - READ_GAP, rx - lineEnd - GAP - READ_GAP)
 const modelLine = (x: number, y: number, s: string) => (s ? text(x, y, 'muted', MODEL_PX, s, { anchor: 'end' }) : '')
 const modelAlt = (a: CrewAgent) => {
   const m = modelLabel(a.model), e = effortOf(a), w = windowOf(a)
@@ -219,7 +222,7 @@ const alertRow = (a: CrewAgent, ring: boolean, open: boolean, W: number, now: nu
   const body = `<rect x="0" y="0" width="${n(W)}" height="${h}" rx="8" class="needTint"/>${ring ? ringArt(W, h) : ''}`
     + text(CRAB + GAP, 19, 'fg', 13, fit(title, textW, 13, 600), { weight: 600 }) + tag(CRAB + GAP, 37, a.role, 'er')
     + withTip(msg, lines.filter(Boolean).join(' ') !== msg, lines.map((l, i) => (l ? text(i ? CRAB + GAP : x, 37 + i * 16, 'er', 12, l, { weight: 600 }) : '')).join('')) + read + chevron(W - PAD - 14, 25, 12, open)
-    + modelLine(rx, need ? 52 : 58, col.brief ? modelLabel(a.model).short : modelText(a, col.read - READ_GAP))
+    + modelLine(rx, need ? 52 : 58, modelText(a, modelRoom(col.read, rx, CRAB + GAP + (lines[1] ? textWidth(lines[1], 12, 600) : 0))))
   const source = withCrab(doc(W, h, body, ring), crab({ role: a.role, prop: need ? 'wait' : 'fail', walk: false, size: 'M' }), 2, 17)
   const alt = `${title}${modelAlt(a)}${modelAlt(a) ? ',' : ''} ${need ? `needs you, waiting ${age}: ${msg}` : `failed ${after}: ${msg}`}`
   return image(`row-${a.id}`, { source, alt, width: n(W), height: h, press: `row:${a.id}`, hover: true }, ring)
@@ -265,9 +268,10 @@ const runningRow = (a: CrewAgent, walk: boolean, open: boolean, W: number, now: 
   // A note ("3 failed tries", "slower") that will not fit beside the tag takes the tag's slot; the crab still shows the role.
   const act = activityRuns(a, now), [note] = act, noTag = note[1] === 'warn' && textWidth(note[0].replace(/ · $/, ''), 12) > textW - tw - 4
   const ax = noTag ? GAP : GAP + tw + 4, aw = textW - (ax - GAP), { tip, cut } = activityLine(a, now, act, aw, 12)
+  const lineEnd = Math.max(noTag ? GAP : GAP + tw, ax + Math.min(runsWidth(act, 12), aw))
   const body = text(GAP, 20, 'fg', 13, fit(clean(a.title, 60), titleW, 13, 600), { weight: 600 }) + (noTag ? '' : tag(GAP, 38, a.role, `roleText-${a.role}`))
     + withTip(tip, cut, runs(ax, 38, 12, act, aw)) + runs(rx, 20, 13, read, edge, 'end')
-    + blocks(rx, 28, a.stepDone, a.stepTotal, a.role) + chevron(BW - PAD - 14, 18, 12, open) + modelLine(rx, 44, modelText(a, edge - READ_GAP))
+    + blocks(rx, 28, a.stepDone, a.stepTotal, a.role) + chevron(BW - PAD - 14, 18, 12, open) + modelLine(rx, 44, modelText(a, modelRoom(edge, rx, lineEnd)))
   const press = `row:${a.id}`
   return { type: 'Box', props: { flexDirection: 'row' }, children: [
     image(`crab-${a.id}`, { source: crabSvg, alt: `${a.role} crab`, width: CRAB, height: h, press }, walk),
@@ -391,7 +395,7 @@ const helper = (a: CrewAgent, walk: boolean, depth: 1 | 2, W: number, now: numbe
   what = withTip(tip, cut, what)
   // The reading over the model; "waiting 120m" may run into the gap before the column, never into the text.
   const body = tint(-8, BW + 8) + what + runs(rx, 14, 12, read, need ? READ : col.read, 'end')
-    + modelLine(rx, 27, alert ? (col.brief ? modelLabel(a.model).short : modelText(a, col.read - READ_GAP)) : modelText(a, edge - READ_GAP))
+    + modelLine(rx, 27, modelText(a, (alert ? col.read : edge) - READ_GAP))
   const alt = `${title}${modelAlt(a)}, ${need ? `waiting ${age}` : alert ? textOf(read) : textOf(reading(a, now))}${alert ? `: ${msg}` : cut ? `: ${clean(tip, TIP_MAX)}` : ''}`
   return { type: 'Box', props: { flexDirection: 'row' }, children: [
     image(`crab-${a.id}`, { source: crabSvg, alt: `${a.role} crab`, width: cw, height: h }, walk),

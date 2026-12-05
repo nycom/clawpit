@@ -210,6 +210,24 @@ test('pane: a helper that needs you shows its question in er and how long it has
   expect(words(row)).toContain('2m'); expect(String(inner(row).alt)).toContain('waiting 2m: Keep the old cache key?')
 })
 
+test('pane: a model shows its full name wherever it fits on its own line, in running and alert rows alike', () => {
+  const model = (e: El) => [...src(e).matchAll(/class="muted" font-size="10" text-anchor="end">([^<]*)</g)].map(m => m[1]).join(',')
+  const quiet = (a: CrewAgent): CrewAgent => ({ ...a, activity: null, reason: undefined, helpers: a.helpers.map(quiet) })
+  // No activity line: the name has the room the tag leaves, though the shared reading column is narrower than it.
+  const tested = (a: CrewAgent): CrewAgent => (a.id === 'imp' ? { ...quiet(a), role: 'test' } : a)
+  for (const columns of [22, 24, 26]) {
+    const t = paneTree(withAgents(paneViewOf('hydra', { columns }), as => as.map(tested)))
+    expect(`${columns} ${model(find(t, 'row-imp')!)}`).toBe(`${columns} Sonnet 5.5`)
+  }
+  // A failed row whose why leaves the model's line short or free.
+  for (const columns of [24, 26, 28, 30]) {
+    const f = paneTree(withAgents(paneViewOf('failed', { columns }), as => as.map(quiet)))
+    expect(`${columns} ${model(find(f, 'row-e2e')!)}`).toBe(`${columns} Haiku 5.5`)
+  }
+  // An activity that fills its line keeps the one word.
+  expect(model(find(paneTree(paneViewOf('hydra', { columns: 22 })), 'row-imp')!)).toBe('Sonnet')
+})
+
 test('pane: a waiting helper keeps its question and a readable wait at 36 columns', () => {
   const at = (ms: number) => {
     const v = withAgents(paneViewOf('hydra', { columns: 36 }), a => a.map(x => (x.id === 'rev'
@@ -562,16 +580,17 @@ test('pane: an alert row always shows its why at the width the app gives', () =>
   expect(why(find(paneTree(paneViewOf('both', { columns: 28 })), 'row-pln')!)).toEqual(['Ship', 'the release not…'])
 })
 
-test('pane: an alert row keeps the running rows\' gap, 16 px, between its text and its reading column', () => {
-  const TEXT = /<text x="([\d.]+)" y="[\d.]+" class="[^"]*" font-size="(\d+)"( font-weight="(\d+)")?( text-anchor="end")?[^>]*>([^<]*)<\/text>/g
+test('pane: an alert row keeps the running rows\' gap, 16 px, between its text and its reading column, line by line', () => {
+  const TEXT = /<text x="([\d.]+)" y="([\d.]+)" class="[^"]*" font-size="(\d+)"( font-weight="(\d+)")?( text-anchor="end")?[^>]*>([^<]*)<\/text>/g
   for (const s of ['needsYou', 'failed', 'both', 'sessionNeed', 'sessionNeedCrew'] as const) for (let columns = 24; columns <= 52; columns++) {
     const t = paneTree(paneViewOf(s, { columns }))
     for (const k of keys(t).filter(x => /^row-|^session$/.test(x))) {
       const e = find(t, k)!
       if (!src(e).includes('class="needTint"')) continue
-      const ts = [...src(e).matchAll(TEXT)].map(m => ({ x: +m[1], w: textWidth(unescape(m[6]), +m[2], m[4] ? 600 : 400), end: !!m[5] }))
-      const right = Math.min(...ts.filter(x => x.end).map(x => x.x - x.w)), left = Math.max(...ts.filter(x => !x.end).map(x => x.x + x.w))
-      expect(`${s} ${columns} ${k}: ${right - left >= 16}`).toBe(`${s} ${columns} ${k}: true`)
+      const ts = [...src(e).matchAll(TEXT)].map(m => ({ x: +m[1], y: +m[2], w: textWidth(unescape(m[7]), +m[3], m[5] ? 600 : 400), end: !!m[6] }))
+      // Texts whose lines overlap: baselines under 10 px apart.
+      for (const r of ts.filter(x => x.end)) for (const l of ts.filter(x => !x.end && Math.abs(x.y - r.y) < 10))
+        expect(`${s} ${columns} ${k} y${l.y}/${r.y}: ${r.x - r.w - (l.x + l.w) >= 16}`).toBe(`${s} ${columns} ${k} y${l.y}/${r.y}: true`)
     }
   }
 })
