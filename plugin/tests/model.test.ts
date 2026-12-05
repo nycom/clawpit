@@ -205,6 +205,10 @@ test('roleOf: writing work with no other role word is implement, not explore', (
   // Another role word still decides, wherever it sits, and a writing word counts only whole.
   expect(roleOf('general-purpose', 'write the e2e tests')).toBe('test'); expect(roleOf('general-purpose', 'draft the design')).toBe('design')
   expect(roleOf('general-purpose', 'look at the copyright headers')).toBe('explore'); expect(roleOf('Explore', 'docs pass')).toBe('explore')
+  // Docs and copy as nouns beside a reading word are something to read, not to write.
+  for (const d of ['read the docs for the API', 'search the documentation for rate limits', 'find the copy of the config']) expect(roleOf('general-purpose', d)).toBe('explore')
+  expect(roleOf('general-purpose', 'read the brief, then write the docs')).toBe('implement')
+  expect(roleOf('general-purpose', 'check the notes, then write up the release')).toBe('implement')
 })
 
 test('roleOf: a role word counts only whole, never inside another word', () => {
