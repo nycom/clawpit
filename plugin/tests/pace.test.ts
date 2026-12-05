@@ -30,3 +30,5 @@ test('pace: a limit keeps its reset time; none when the usage gives none', () =>
   expect(paceOf([{ kind: 'five_hour', percentUsed: 30, resetsAt: RESET }], at(0.5, reset))[0].resetsAt).toBe(reset)
   expect(paceOf([{ kind: 'seven_day', percentUsed: 63 }], 0)[0].resetsAt).toBeUndefined()
 })
+test('pace: a kind that is only an Object prototype key is not a limit', () =>
+  expect(paceOf([{ kind: 'toString', percentUsed: 40 }, { kind: 'constructor', percentUsed: 40 }], 0)).toEqual([]))

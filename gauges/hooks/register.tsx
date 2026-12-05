@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, RenderElement, RenderInput, RenderNode, SessionRateLimit, Timer } from 'claude-code'
+import type { EngineInterface, Register, RenderElement, RenderInput, SessionRateLimit, Timer } from 'claude-code'
 import type { Settle, Stats, TestStat, Ui } from '../types'
 import { EMPTY_CREW, STILL } from './model'
 import { moving, nextSize, parseSize, settle } from './panel/fold'
@@ -87,14 +87,17 @@ const boot = ($: EngineInterface) => (booted ??= (async () => {
 })())
 
 // The pure tree is rebuilt with the surface's own elements; a surface module loads only from a <Client> written here.
-const liveOf = ($: EngineInterface, e: RenderInput) => {
+const liveOf = ($: EngineInterface, e: Extract<RenderInput, { surface: 'desktop' }>) => {
   const table = $.ui.resolve(e), { Client } = table
-  const live = (n: El | string): RenderNode => {
-    if (typeof n === 'string') return n
+  const has = (k: string): k is keyof typeof table => Object.hasOwn(table, k)
+  const live = (n: El): RenderElement => {
     const p = n.props ?? {}
     if (n.type === 'Client') return <Client key={String(p.key)} module="./client/image.tsx" props={p.props} />
-    const tag = (table as unknown as Record<string, (props: never) => RenderNode>)[n.type]
-    return h(tag, p, ...(n.children ?? []).map(live)) as RenderNode
+    if (!has(n.type)) throw new Error(`no ${n.type} element on this surface`)
+    const tag: (props: never) => RenderElement = table[n.type]
+    const el = h(tag, p, ...(n.children ?? []).map(c => typeof c === 'string' ? c : live(c)))
+    if (el == null || typeof el === 'string') throw new Error(`${n.type} drew no element`)
+    return el
   }
   return live
 }

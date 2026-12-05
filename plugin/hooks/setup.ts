@@ -14,7 +14,7 @@ export const OFFER_NOTE: Record<string, string> = {
 export const offersOf = (rows: readonly ConfigRow[]): Offer[] => {
   const asked = rows.filter(r => OFFER_FROM.includes(r.provider.plugin) && r.kind === 'choice' && r.value === 'unasked' && !r.isLocked
     && r.options?.[0] === 'unasked' && r.options.length >= 3 && !!r.description)
-  return asked.map((r, i) => ({ key: r.key, label: r.label, question: r.description!, yes: r.options![2], no: r.options![1], more: asked.length - 1 - i }))
+  return asked.map((r, i) => ({ key: r.key, label: r.label, question: r.description ?? '', yes: r.options?.[2] ?? '', no: r.options?.[1] ?? '', more: asked.length - 1 - i }))
 }
 
 // Developer settings /clawpit-setup does not ask about.

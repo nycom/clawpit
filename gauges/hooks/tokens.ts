@@ -81,17 +81,17 @@ export const cssOf = (used: Iterable<string>, animated = false): string => {
 
 export const svg = (w: number, h: number, body: string, animated = false): string => {
   const used = new Set<string>()
-  for (const m of body.matchAll(/class="([^"]+)"/g)) for (const c of m[1].split(/\s+/)) used.add(c)
+  for (const m of body.matchAll(/class="([^"]+)"/g)) for (const c of (m[1] ?? '').split(/\s+/)) used.add(c)
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${cssOf(used, animated)}${body}</svg>`
 }
 
 const chan = (s: string, bg?: number[]): number[] => {
   const m = s.match(/^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/)
-  if (m) { const a = +m[4]; return [1, 2, 3].map((k, i) => +m[k] * a + (bg ? bg[i] : 0) * (1 - a)) }
+  if (m) { const a = Number(m[4]); return [1, 2, 3].map((k, i) => Number(m[k]) * a + (bg?.[i] ?? 0) * (1 - a)) }
   const n = parseInt(s.slice(1), 16)
   return [n >> 16, (n >> 8) & 255, n & 255]
 }
-const lum = (rgb: number[]) => rgb.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0)
+const lum = (rgb: number[]) => rgb.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }).reduce((s, v, i) => s + v * ([0.2126, 0.7152, 0.0722][i] ?? 0), 0)
 export const contrast = (fg: string, bg: string): number => {
   const b = chan(bg), a = lum(chan(fg, b)), c = lum(b)
   return (Math.max(a, c) + 0.05) / (Math.min(a, c) + 0.05)

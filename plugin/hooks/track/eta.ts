@@ -17,15 +17,16 @@ export const record = (h: History, keys: readonly string[], ms: number): History
 }
 
 const finest = (h: History, keys: readonly string[]) => {
-  const k = keys.find(k => (h[k]?.length ?? 0) >= 3)
-  return k === undefined ? null : [...h[k]].sort((a, b) => a - b)
+  const s = keys.map(k => h[k]).find(s => (s?.length ?? 0) >= 3)
+  return s ? [...s].sort((a, b) => a - b) : null
 }
-const median = (s: number[]) => s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2
+// Callers pass at least three values.
+const median = (s: number[]) => { const h = s.length >> 1; return s.length % 2 ? s[h]! : (s[h - 1]! + s[h]!) / 2 }
 
 export const estimate = (h: History, keys: readonly string[], elapsedMs: number): Eta => {
   const s = finest(h, keys)
   if (!s) return { kind: 'none' }
-  const med = median(s), p80 = s[Math.ceil(0.8 * s.length) - 1]
+  const med = median(s), p80 = s[Math.ceil(0.8 * s.length) - 1]!
   if (elapsedMs <= med) return { kind: 'left', minutes: Math.ceil((med - elapsedMs) / 60_000), slow: false }
   if (elapsedMs <= p80) return { kind: 'left', minutes: Math.ceil((p80 - elapsedMs) / 60_000), slow: true }
   return { kind: 'over' }

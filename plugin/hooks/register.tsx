@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { ConfigValue, EngineInterface, Register, RenderElement, RenderInput, RenderNode, SessionRateLimit, Timer } from 'claude-code'
+import type { ConfigValue, EngineInterface, Register, RenderElement, RenderInput, SessionRateLimit, Timer } from 'claude-code'
 import type { BgRow, Offer, SavvyNeed, SavvyRun, Settle, Stats, TestStat, Ui } from '../types'
 import { backgroundOf, bgVisible, crewOf, isActiveBg, needOf } from './model'
 import { pickLoops } from './loops'
@@ -50,7 +50,7 @@ const background = atom({ plugin: 'savvy-progress', key: 'background' } as const
 const stageWords = async ($: EngineInterface): Promise<readonly string[]> => {
   try {
     const v = await read($, stages)
-    return Array.isArray(v) && v.length > 0 ? v.map(x => x.split('=')[0]) : STAGES
+    return Array.isArray(v) && v.length > 0 ? v.map(x => x.split('=')[0] ?? '') : STAGES
   } catch (err) { fault('stage words', err); return STAGES }
 }
 
@@ -332,14 +332,17 @@ const applyPending = async ($: EngineInterface) => {
 
 // The pure tree is rebuilt with the surface's own elements: the engine refuses a plain Svg's `key` prop, and
 // loads a surface module only from a <Client> written here with a literal path.
-const liveOf = ($: EngineInterface, e: RenderInput) => {
+const liveOf = ($: EngineInterface, e: Extract<RenderInput, { surface: 'desktop' }>) => {
   const table = $.ui.resolve(e), { Client } = table
-  const live = (n: El | string): RenderNode => {
-    if (typeof n === 'string') return n
+  const has = (k: string): k is keyof typeof table => Object.hasOwn(table, k)
+  const live = (n: El): RenderElement => {
     const p = n.props ?? {}
     if (n.type === 'Client') return <Client key={String(p.key)} module="./client/image.tsx" props={p.props} />
-    const tag = (table as unknown as Record<string, (props: never) => RenderNode>)[n.type]
-    return h(tag, p, ...(n.children ?? []).map(live)) as RenderNode
+    if (!has(n.type)) throw new Error(`no ${n.type} element on this surface`)
+    const tag: (props: never) => RenderElement = table[n.type]
+    const el = h(tag, p, ...(n.children ?? []).map(c => typeof c === 'string' ? c : live(c)))
+    if (el == null || typeof el === 'string') throw new Error(`${n.type} drew no element`)
+    return el
   }
   return live
 }
@@ -541,7 +544,7 @@ export const register: Register = (on, options) => {
   on('config.set', async ($, e, next) => {
     const out = await next(e)
     // timeFormat is Claude Code's own row: read again so clock times follow it from the next render.
-    try { await boot($); if (out.deny === undefined && (OFFER_FROM.includes(e.key.split('.')[0]) || e.key === 'timeFormat')) { await readOffers($); await writeTick($) } } catch (err) { fault('config.set', err) }
+    try { await boot($); if (out.deny === undefined && (OFFER_FROM.includes(e.key.split('.')[0] ?? '') || e.key === 'timeFormat')) { await readOffers($); await writeTick($) } } catch (err) { fault('config.set', err) }
     return out
   })
 
@@ -563,7 +566,7 @@ export const register: Register = (on, options) => {
   // `/clawpit-bench <n> [eased]`: the pane draws n looping crabs until `/clawpit-bench 0`. Unregistered, it passes through.
   on('command.run', { command: 'clawpit-bench' }, async ($, e, next) => {
     if (!benchOn) return next(e)
-    const [arg, mode] = e.args.trim().split(/\s+/), count = Number(arg)
+    const [arg = '', mode] = e.args.trim().split(/\s+/), count = Number(arg)
     if (!/^\d+$/.test(arg) || count > BENCH_MAX || (mode !== undefined && mode !== 'eased'))
       return { text: `Usage: /clawpit-bench <n> [eased], n from 0 to ${BENCH_MAX}.` }
     bench = count ? { count, eased: mode === 'eased' } : null
@@ -633,14 +636,14 @@ export const register: Register = (on, options) => {
       if (typeof press !== 'string') return {}
       if (press === 'size') await $.store.set('size', (await update($, ui, u => ({ ...u, size: nextSize(u.size) }))).size)
       else if (press === 'open') await openPane($)
-      else if (press.startsWith('open:') && press.length > 5) { const id = press.slice(5); await update($, ui, u => ({ ...u, open: id, view: 'crew' })); await openPane($) }
+      else if (press.startsWith('open:') && press.length > 5) { const id = press.slice(5); await update($, ui, (u): Ui => ({ ...u, open: id, view: 'crew' })); await openPane($) }
       // Queued until the session is idle, so not awaited: the press answers at once, one command per press.
       else if (press === 'usage' || press === 'context' || press === 'compact') void $.command.run({ command: press }).catch(err => fault('press: command', err))
       else if (press === 'ended') await update($, ui, u => ({ ...u, shut: toggle(u.shut, 'ended') }))
       else if (press.startsWith('row:') && press.length > 4) { const id = press.slice(4); await update($, ui, u => ({ ...u, open: u.open === id ? null : id })); await jumpIn($, id) }
       else if (press.startsWith('ask:') && press.length > 4) await jumpIn($, press.slice(4))
-      else if (press === 'costs') { await update($, ui, u => ({ ...u, view: 'costs' })); await openPane($) }
-      else if (press === 'crew') await update($, ui, u => ({ ...u, view: 'crew' }))
+      else if (press === 'costs') { await update($, ui, (u): Ui => ({ ...u, view: 'costs' })); await openPane($) }
+      else if (press === 'crew') await update($, ui, (u): Ui => ({ ...u, view: 'crew' }))
       else if (press === 'offer:yes' || press === 'offer:no') await answer($, press === 'offer:yes')
       else if (press.startsWith('kids:') && press.length > 5) { const id = press.slice(5); await update($, ui, u => ({ ...u, shut: toggle(u.shut, id) })) }
       else if (press.startsWith('stop:') && press.length > 5) await stopBackground($, press.slice(5))
