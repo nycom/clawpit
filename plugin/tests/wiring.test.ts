@@ -1,6 +1,6 @@
 import { test, expect, mock } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
-import { fresh, memory, register } from '../hooks/register'
+import { fresh, memory, register, reset } from '../hooks/register'
 
 type $T = Parameters<TestBody>[0]
 type OnT = Parameters<TestBody>[1]
@@ -722,26 +722,38 @@ test('wiring: savvy agents that are not a list read as none at boot, and the tic
   expect(w.mine('tick').length).toBe(idle)
 })
 
-// Every per-conversation field, each set to a value of its own that fresh() never gives, must be gone after a reset, and
-// both timers cancelled: a field that outlives one leaks a conversation into the next.
+// A reset replaces every per-conversation field and cancels both timers: each field gets a value of its own that fresh()
+// never gives, and none may outlive the reset, or it leaks one conversation into the next. Called directly, so boot,
+// which rewrites some fields at once, cannot hide a leak.
+const markAll = () => {
+  const marks = new Map<string, unknown>(), cancelled: string[] = []
+  for (const key of Object.keys(fresh())) {
+    const mark = key === 'ticker' || key === 'wake' ? { cancel: () => { cancelled.push(key) } } : { left: key }
+    marks.set(key, mark)
+    Object.assign(memory(), { [key]: mark })
+  }
+  return { marks, cancelled }
+}
+test('wiring: a reset replaces every per-conversation field and cancels both timers', () => {
+  const was = memory(), { marks, cancelled } = markAll()
+  reset()
+  expect(memory()).not.toBe(was)
+  expect(Object.keys(memory())).toEqual(Object.keys(fresh()))
+  expect(Object.entries(memory()).filter(([k, v]) => v === marks.get(k)).map(([k]) => k)).toEqual([])
+  expect(cancelled.sort()).toEqual(['ticker', 'wake'])
+})
+
+// Each conversation start runs that reset: the object is replaced and both timers cancelled.
 const resets: [string, ($: $T) => Promise<unknown>][] = [
   ['session.start', $ => start($)],
   ['/clear', $ => $.classic.SessionStart({ source: 'clear' } as never)],
   ['/resume', $ => $.classic.SessionStart({ source: 'resume' } as never)],
 ]
 for (const [name, fire] of resets)
-  test(`wiring: ${name} replaces every per-conversation field and cancels both timers`, async ($, on) => {
-    // The harness loads its own copy of register.tsx; memory() reads this file's copy, so that copy is wired here, with
-    // only the engine answers it does not give itself.
+  test(`wiring: ${name} resets the per-conversation memory`, async ($, on) => {
+    // The harness loads its own copy of register.tsx; memory() reads this file's copy, so that copy is wired here. The
+    // host refuses most of its $ calls (this test file makes none), which its hooks catch; a reset needs none of them.
     mock.clock(on, { now: T0 })
-    const store = new Map<string, unknown>()
-    on('store.get', (_$, e) => ({ value: store.get(e.key) }))
-    on('store.set', (_$, e) => { store.set(e.key, e.value); return { value: undefined } })
-    on('store.delete', (_$, e) => { store.delete(e.key); return { value: undefined } })
-    on('store.keys', () => ({ value: [...store.keys()] }))
-    on('session.id', () => ({ value: 's1' }))
-    on('session.turns', () => ({ value: 0 }))
-    on('session.usage', () => ({ value: USAGE as never }))
     // Wired at the bottom, this copy's next(e) has nothing beneath it: the engine's answer is given for the two it hands on.
     const beneath: Record<string, unknown> = { 'session.start': { cwd: '/' }, 'classic.SessionStart': {} }
     const wire = (event: string, ...rest: unknown[]) => {
@@ -751,15 +763,8 @@ for (const [name, fire] of resets)
     }
     register(wire as never, {} as never)
     await start($)
-    const was = memory(), marks = new Map<string, unknown>()
-    let cancels = 0
-    for (const key of Object.keys(fresh())) {
-      const mark = key === 'ticker' || key === 'wake' ? { cancel: () => { cancels++ } } : { left: key }
-      marks.set(key, mark)
-      Object.assign(was, { [key]: mark })
-    }
+    const was = memory(), { cancelled } = markAll()
     await fire($)
     expect(memory()).not.toBe(was)
-    expect(Object.entries(memory()).filter(([k, v]) => v === marks.get(k)).map(([k]) => k)).toEqual([])
-    expect(cancels).toBe(2)
+    expect(cancelled.sort()).toEqual(['ticker', 'wake'])
   })

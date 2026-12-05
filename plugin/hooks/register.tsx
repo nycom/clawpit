@@ -98,7 +98,7 @@ export const fresh = (): Mem => ({
   bench: null, offers: [], showCost: true, hour12: false, savvyRows: true, refused: new Set(),
 })
 let mem = fresh()
-// Outside the object: register sets them, a reset clears `booted` itself, and `gen` counts resets.
+// Outside the object: boot sets `booted` and a reset clears it, `gen` counts resets, register sets the two settings.
 let booted: Promise<void> | null = null
 let gen = 0                                     // counts resets: a restore read across one is dropped
 let benchOn = false                             // the `bench` setting, read at each load: /clawpit-bench is registered
@@ -107,8 +107,8 @@ let animations = true                           // the `animations` setting, rea
 // The engine blanks Clients past 100,000 characters; one bench crab's props are about 1,750.
 const BENCH_MAX = 48
 
-const reset = () => { mem.ticker?.cancel(); mem.wake?.cancel(); mem = fresh(); booted = null; gen++ }
-// What a test reads to check a reset, and only that.
+export const reset = () => { mem.ticker?.cancel(); mem.wake?.cancel(); mem = fresh(); booted = null; gen++ }
+// What a test reads to check a reset, and only that; `reset` is exported for that test too.
 export const memory = (): Mem => mem
 
 const usdOf = (u: { cost?: { usd: number } }) => u.cost?.usd ?? null
@@ -288,7 +288,7 @@ const boot = ($: EngineInterface) => (booted ??= (async () => {
     } catch (err) { fault('boot: readings', err) }
   }
   try { takeUsage(await $.session.usage({ breakdown: 'summary' })); await writeStats($) } catch (err) { fault('boot: usage', err) }
-  try { mem.needShown = !!needOf(await read($, need)) } catch (err) { fault('boot: need', err) }
+  try { const n = needOf(await read($, need)); mem.needShown = !!n } catch (err) { fault('boot: need', err) }
   takeBackground(await bgRows($))
   try { await retick($) } catch (err) { fault('boot: tick', err) }
   try { await benchUp($) } catch (err) { fault('boot: bench', err) }
@@ -537,7 +537,9 @@ export const register: Register = (on, options) => {
       if (e.origin.kind === 'composer' || e.origin.kind === 'bridge') {
         await boot($)
         const was = mem.promptAt, rows = await bgRows($)
-        mem.promptAt = await $.clock.now()
+        // Read the time first: `mem` is taken where the assignment starts, and a reset during the await would swap it.
+        const at = await $.clock.now()
+        mem.promptAt = at
         takeBackground(rows)
         if (rows.some(r => r.state === 'failed' && (r.endedAt ?? r.startedAt) > was)) await writeTick($)
       }
