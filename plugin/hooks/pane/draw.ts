@@ -48,7 +48,7 @@ const runs = (x: number, y: number, size: number, rs: Run[], maxW: number, ancho
     if (s.endsWith(' · ')) { const bare = s.slice(0, -3); if (textWidth(bare, size, wt ?? 400) <= left) out.push([bare, cls, wt]); break }
     const cut = fit(s, left, size, wt ?? 400)
     if (cut) out.push([cut, cls, wt])
-    else if (out.length) { const [ps, pc, pw] = out[out.length - 1]; out[out.length - 1] = [ps.replace(/ · $/, ''), pc, pw] }
+    else { const last = out.pop(); if (last) out.push([last[0].replace(/ · $/, ''), last[1], last[2]]) }
     break
   }
   const spans = out.filter(([s]) => s).map(([s, cls, wt]) => `<tspan class="${cls}"${wt && wt !== 400 ? ` font-weight="${wt}"` : ''}>${xml(s)}</tspan>`).join('')
@@ -130,7 +130,7 @@ const alertColumn = (fits: (read: number) => boolean, cap: number, full: number,
 const whyLines = (s: string, w1: number, w2: number): [string, string] => {
   const words = s.split(' ').filter(Boolean)
   let k = 0, first = ''
-  while (k < words.length && textWidth(first ? `${first} ${words[k]}` : words[k], 12, 600) <= w1) first = first ? `${first} ${words[k++]}` : words[k++]
+  for (let w = words[k]; w !== undefined && textWidth(first ? `${first} ${w}` : w, 12, 600) <= w1; w = words[++k]) first = first ? `${first} ${w}` : w
   const rest = words.slice(k).join(' '), second = rest ? fit(rest, w2, 12, 600) : ''
   if (!rest || second) return [first, second]
   const handed = first && fit(`${first}…`, w1, 12, 600)   // the dropped line's ellipsis goes back to line 1
@@ -142,7 +142,7 @@ const tagWidth = (role: Role) => textWidth(tagOf(role), 10, 700) + tagOf(role).l
 const tag = (x: number, y: number, role: Role, cls: string) =>
   `<text x="${n(x)}" y="${n(y)}" class="${cls}" font-size="10" font-weight="700" letter-spacing=".6">${tagOf(role)}</text>`
 // `full`: the words before any clip, for the tooltip.
-const activityRuns = (a: CrewAgent, now: number, full = false): Run[] => {
+const activityRuns = (a: CrewAgent, now: number, full = false): [...Run[], Run] => {
   const note: Run[] = a.struggling ? [[`${a.tries} failed tries · `, 'warn']] : a.eta.kind === 'over' || (a.eta.kind === 'left' && a.eta.slow) ? [['slower · ', 'warn']] : []
   const verb = clean(a.activity?.verb, full ? TIP_MAX : 24), target = clean(a.activity?.target, full ? TIP_MAX : 48) || (a.activity ? `${elapsed(a, now)} so far` : '')
   return [...note, ...(verb ? [[`${verb} `, 'fg'] as Run] : []), [target, 'muted']]
@@ -267,7 +267,7 @@ const drawer = (a: CrewAgent, W: number, now: number, still: boolean, cost: bool
   const hs = helpersOf(a)   // nested helpers too: 'with helpers' is the whole subtree's cost
   const x = CRAB + GAP + 12, textW = W - x - GAP - 38 - PAD, failed = a.prop === 'fail'
   // A line under a second old plays the one-shot: it fades in from the right while the older lines slide down by its height.
-  const fresh = !still && a.log.length > 0 && now - a.log[0].at < 1000
+  const fresh = !still && now - (a.log[0]?.at ?? -Infinity) < 1000
   let y = 6, body = '', row = 0
   a.log.slice(0, 30).forEach((l, i) => {
     const top = y, cls = failed && i === 0 ? 'er' : i === 0 ? 'fg' : 'muted', lines = wrap(clean(l.text, 120), textW, 12, 2, cls === 'er' ? 600 : 400)
@@ -400,7 +400,7 @@ const UTC24: Clock = { hour12: false, offsetMin: 0 }
 // A cron's schedule in the words that fit the reading column; savvy's longer wording stays in the alt and the tooltip.
 export const shortSchedule = (s: string): string => {
   const t = s.trim().toLowerCase(), every = /^every (\d+) (minute|hour)s?$/.exec(t)
-  return every ? `every ${every[1]}${every[2][0]}` : t === 'every hour' || t === 'hourly' ? 'hourly' : t === 'every day' || t === 'daily' ? 'daily' : s
+  return every ? `every ${every[1]}${(every[2] ?? '').charAt(0)}` : t === 'every hour' || t === 'hourly' ? 'hourly' : t === 'every day' || t === 'daily' ? 'daily' : s
 }
 // The share of a wakeup's wait used, 0 to 1; a share that is not a number counts as full.
 export const trackShare = (now: number, from: number, to: number): number => {

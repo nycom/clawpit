@@ -27,10 +27,10 @@ export const fit = (s: string, widthPx: number, sizePx: number, weight: 400 | 60
 export const wrap = (s: string, widthPx: number, sizePx: number, lines: number, weight: 400 | 600 | 700 = 400): string[] => {
   const words = s.split(' ').filter(Boolean), out: string[] = []
   let cur = ''
-  for (let i = 0; i < words.length; i++) {
-    const next = cur ? `${cur} ${words[i]}` : words[i]
+  for (const [i, word] of words.entries()) {
+    const next = cur ? `${cur} ${word}` : word
     if (textWidth(next, sizePx, weight) <= widthPx) { cur = next; continue }
-    if (out.length < lines - 1) { if (cur) out.push(cur); cur = fit(words[i], widthPx, sizePx, weight); continue }
+    if (out.length < lines - 1) { if (cur) out.push(cur); cur = fit(word, widthPx, sizePx, weight); continue }
     return [...out, fit(`${cur} ${words.slice(i).join(' ')}`.trim() + '…', widthPx, sizePx, weight)]
   }
   if (cur) out.push(cur)
@@ -71,7 +71,7 @@ export const fmtDuration = (ms: number): string => {
 
 // Any model id to a label, by its shape alone: no family table, so a family that ships tomorrow reads right today.
 // `short` is the one word a row always shows, `name` adds the version, `window` marks a `[1m]` id. An empty id gives three ''.
-const capWord = (t: string) => (t.length <= 3 ? t.toUpperCase() : t[0].toUpperCase() + t.slice(1).toLowerCase())
+const capWord = (t: string) => (t.length <= 3 ? t.toUpperCase() : t.charAt(0).toUpperCase() + t.slice(1).toLowerCase())
 export const modelLabel = (raw: unknown): { short: string; name: string; window: string } => {
   const id = oneLine(raw).replace(/\s+/g, ''), window = /\[1m\]/i.test(id) ? '1M' : '', unbracketed = id.replace(/\[[^\]]*\]/g, '')
   const bare = unbracketed.replace(/^.*\//, '').replace(/^(?:[a-z0-9]+\.)*(?=claude-)/i, '').replace(/^claude-/i, '')
@@ -80,9 +80,9 @@ export const modelLabel = (raw: unknown): { short: string; name: string; window:
   if (!bare) { const left = unbracketed.replace(/[^a-z0-9]+/gi, ' ').trim(); return left ? label(capWord(left), capWord(left)) : label('', '') }
   const ver = (major: string, minor?: string) => `${major}${minor ? '.' + minor : ''}`
   const old = /^(\d+)(?:[-.](\d{1,2}))?-([a-z]+)$/i.exec(bare)   // claude-3-5-sonnet
-  if (old) return label(capWord(old[3]), `${capWord(old[3])} ${ver(old[1], old[2])}`)
+  if (old) { const [, major = '', minor, family = ''] = old; return label(capWord(family), `${capWord(family)} ${ver(major, minor)}`) }
   const m = /^([a-z]{2,})(?:-(\d+)(?:[-.](\d{1,2})(?!\d))?)?(?:[-:](.+))?$/i.exec(bare)   // opus-5-5, gpt-5-codex, opus
-  if (m && (m[2] || !m[4])) { const f = capWord(m[1]); return label(f, `${f}${m[2] ? ' ' + ver(m[2], m[3]) : ''}${m[4] ? ' ' + m[4] : ''}`) }
+  if (m && (m[2] || !m[4])) { const [, family = '', major, minor, rest] = m, f = capWord(family); return label(f, `${f}${major ? ' ' + ver(major, minor) : ''}${rest ? ' ' + rest : ''}`) }
   const lead = /^[a-z]{2,}/i.exec(bare)?.[0]
   return label(lead ? capWord(lead) : bare, bare)
 }

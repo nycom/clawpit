@@ -19,7 +19,7 @@ export const roleOf = (type: string, description: string): Role => {
   const byType = ROLE_OF_TYPE.get(type.replace(/^[^:]*:/, '')) ?? (type.endsWith('code-reviewer') ? 'review' : undefined)
   if (byType) return byType
   const m = ROLE_WORD.exec(description.toLowerCase())
-  return m ? ROLE_OF_WORD[m.slice(1).findIndex(Boolean)] : 'explore'
+  return (m && ROLE_OF_WORD[m.slice(1).findIndex(Boolean)]) ?? 'explore'
 }
 
 const PROP_OF: Partial<Record<ActivityKind, Prop>> = { search: 'search', browse: 'search', read: 'read', edit: 'write', think: 'think' }
@@ -72,7 +72,7 @@ export const crewOf = (i: CrewInput): Crew => {
   const byId = new Map(i.runs.map(r => [r.id, agentOf(i, r)]))
   const all = [...byId.values()]
   const top: CrewAgent[] = []
-  const liveParent = (a: CrewAgent) => { const p = Object.hasOwn(i.parents, a.id) ? byId.get(i.parents[a.id]) : undefined; return isLive(p) ? p : undefined }
+  const liveParent = (a: CrewAgent) => { const id = Object.hasOwn(i.parents, a.id) ? i.parents[a.id] : undefined, p = id === undefined ? undefined : byId.get(id); return isLive(p) ? p : undefined }
   for (const a of all) {
     // The pane draws two levels of helpers, so a parent nested two deep does not take children.
     const parent = liveParent(a), grand = parent && liveParent(parent)
@@ -181,8 +181,8 @@ export const planOf = (flow: SavvyFlow | null, agents: CrewAgent[]): Plan | null
   const runs = titles.map(t => agents.filter(x => titleOf(titles, x.title) === t).sort((x, y) => y.startedAt - x.startedAt)[0])
   const ticked = titles.map(() => false)
   let left = flow.done
-  const tick = (ok: (i: number) => boolean) => titles.forEach((_, i) => { if (left > 0 && !ticked[i] && ok(i)) { ticked[i] = true; left-- } })
-  tick(i => named.has(titles[i])); tick(i => !runs[i] || runs[i].state === 'ended'); tick(() => true)
-  const tasks = flow.tasks.map((t, i) => taskOf(t.title, ticked[i], runs[i]))
+  const tick = (ok: (i: number, title: string) => boolean) => titles.forEach((t, i) => { if (left > 0 && !ticked[i] && ok(i, t)) { ticked[i] = true; left-- } })
+  tick((_, t) => named.has(t)); tick(i => !runs[i] || runs[i].state === 'ended'); tick(() => true)
+  const tasks = flow.tasks.map((t, i) => taskOf(t.title, !!ticked[i], runs[i]))
   return { title: flow.title, phase: flow.phase === 'design' ? 'plan' : flow.phase, done: flow.done, total: flow.total, tasks }
 }

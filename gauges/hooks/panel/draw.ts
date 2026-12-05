@@ -197,6 +197,8 @@ const faceOf = (crew: Crew): Face => {
   if (failed) return { a: failed, say: `${title(failed)} failed`, tone: 'er', w: 600, alert: true, name: title(failed), tail: ' failed' }
   if (hard) return { a: hard, say: `${title(hard)} · ${hard.tries} failed tries`, tone: 'warn', w: 400, alert: false, name: title(hard), tail: ` · ${hard.tries} failed tries` }
   const n = nextUp(as)
+  // Unreachable: the agents column needs an agent, a session need (taken above) or background (drawn without a face).
+  if (!n) throw new Error('no agent to face the agents column')
   // One agent: its name and its state, the state kept whole like an alert's tail; "next:" picks among two or more.
   const state = n.eta.kind === 'left' ? fmtLeft(n.eta.minutes) : n.activity?.verb ?? ''
   if (as.length === 1) return { a: n, say: state ? `${title(n)} · ${state}` : title(n), tone: 'fg', w: 400, alert: false, name: title(n), tail: state ? ` · ${state}` : undefined }
@@ -348,7 +350,7 @@ const planBar = (plan: Plan, W: number, grow: boolean): El => {
   const list = taskList(plan), alt = `tasks: ${list}`
   if (n > PARTS_PAST) {
     const live = n - count('done') - count('todo'), ws = [count('done'), live, count('todo')].map(k => (W * k) / n)
-    const body = ['ok', 'accent', 'track'].map((c, i) => `<rect x="${+ws.slice(0, i).reduce((a, b) => a + b, 0).toFixed(2)}" y="0" width="${+ws[i].toFixed(2)}" height="8" rx="3" class="${c}"/>`).join('')
+    const body = ['ok', 'accent', 'track'].map((c, i) => `<rect x="${+ws.slice(0, i).reduce((a, b) => a + b, 0).toFixed(2)}" y="0" width="${+(ws[i] ?? 0).toFixed(2)}" height="8" rx="3" class="${c}"/>`).join('')
     return image('plan-bar', { source: doc(W, 8, withTip(list, body, Infinity)), alt, width: W, height: 8 }, true)
   }
   const { gap, sw, names } = segsOf(n, W)
@@ -402,8 +404,9 @@ const chipImage = (key: string, arts: ChipArt[], animated: boolean, style = ''):
   const zones: { to: number; press: string }[] = []
   const body = arts.map(c => { const g = withTip(c.tip, at(x, CHIP_PAD, c.body)); x += c.w + CHIP_GAP; zones.push({ to: +(x - CHIP_GAP / 2).toFixed(2), press: c.press }); return g }).join('')
   const w = +(x - CHIP_GAP + CHIP_PAD).toFixed(2), h = CHIP_H + 2 * CHIP_PAD
-  zones[zones.length - 1].to = w
-  return image(key, { source: doc(w, h, body + style, animated), alt: arts.map(c => c.alt).join('; '), width: w, height: h, press: arts[0].press, ...(arts.length > 1 ? { zones } : {}) }, false)
+  const last = zones.at(-1)
+  if (last) last.to = w
+  return image(key, { source: doc(w, h, body + style, animated), alt: arts.map(c => c.alt).join('; '), width: w, height: h, press: arts[0]?.press, ...(arts.length > 1 ? { zones } : {}) }, false)
 }
 // The alerts past one row: a red chip of their own, never the muted '+N more'.
 const alertMoreArt = (over: CrewAgent[], pulse: boolean): ChipArt => {
@@ -430,9 +433,9 @@ const chipRows = (v: PanelView, W: number): El | null => {
   const bg = bgOnly(crew)
   if (bg) {
     // One muted chip, plain art: no crab, no pulse, no red; it opens the pane as "+N more" does.
-    const says = chipSays(bg, v.now), rs = firstFit(says, W - 2 * CHIP_PAD - 20, 12), shown = rs.length ? rs : says[says.length - 1], w = +(runsWidth(shown, 12) + 20).toFixed(2)
+    const says = chipSays(bg, v.now), rs = firstFit(says, W - 2 * CHIP_PAD - 20, 12), shown = rs.length ? rs : says.at(-1) ?? [], w = +(runsWidth(shown, 12) + 20).toFixed(2)
     const chip = chipImage('chip-background', [{ w, body: `<rect x="0" y="0" width="${w}" height="${CHIP_H}" rx="8" class="wash"/>` + runs(10, 17, 12, shown, w - 20 + 1),
-      alt: says[0].filter(r => r[0] !== ' · ').map(r => r[0]).join(', '), press: 'open' }], false)
+      alt: (says[0] ?? []).filter(r => r[0] !== ' · ').map(r => r[0]).join(', '), press: 'open' }], false)
     return { type: 'Box', props: { key: 'chips', flexDirection: 'column' }, children: [{ type: 'Box', props: { key: 'chips-row-1', flexDirection: 'row' }, children: [chip] }] }
   }
   if (!crew.agents.length && !session) return null
@@ -467,7 +470,7 @@ const chipRows = (v: PanelView, W: number): El | null => {
   }
   const rows: El[][] = [[]]
   let x = 0
-  for (const { el } of shown) { const w = width(el); if (x && x + w > W) { rows.push([]); x = 0 } rows[rows.length - 1].push(el); x += w }
+  for (const { el } of shown) { const w = width(el); if (x && x + w > W) { rows.push([]); x = 0 } rows.at(-1)?.push(el); x += w }
   return { type: 'Box', props: { key: 'chips', flexDirection: 'column' }, children: rows.map((r, i) => ({ type: 'Box', props: { key: `chips-row-${i + 1}`, flexDirection: 'row' }, children: r })) }
 }
 
@@ -526,7 +529,7 @@ const needOf = (c: Cell | null, first: boolean, priority: number): Need => {
   const x0 = first ? FIRST_X : 12, head = (c.art ? c.art.w + 6 : 0) + widthOf(c.value, 16, 600) + (c.small ? 4 + widthOf(c.small, 12) : 0)
   const cellsFor = (so: Run[]) => Math.ceil((x0 + 4 + Math.max(widthOf(c.label, 11), head, runsWidth(so, 11))) / CELL_PX)
   const [s, p, wt] = c.so.at(-1)!, cells = cellsFor(c.so)
-  const floor = c.whole ? cellsFor([...c.so.slice(0, -1), [s.split(' · ')[0], p, wt]]) : cells
+  const floor = c.whole ? cellsFor([...c.so.slice(0, -1), [s.split(' · ')[0] ?? '', p, wt]]) : cells
   return { cells, floor, head: cellsFor([]), claims: !!c.whole, warn: c.so.some(([, p]) => p === 'warn' || p === 'er'), priority }
 }
 // A lone agent's column claims the cells for its whole name and, short of them, keeps its even share; more agents
@@ -537,7 +540,7 @@ const agentsNeed = (v: PanelView, priority: number): Need => {
   const bg = bgOnly(v.crew)
   if (bg) {
     const count = 12 + SIZE.crab.M[0] + 7 + 6 + widthOf(String(activeOf(bg) || bg.failed), 16, 600)
-    const px = Math.max(12 + widthOf('background', 11), count, 12 + runsWidth(underSays(bg, v.now)[0], 11)) + 4
+    const px = Math.max(12 + widthOf('background', 11), count, 12 + runsWidth(underSays(bg, v.now)[0] ?? [], 11)) + 4
     return { cells: Math.ceil(px / CELL_PX), floor: Infinity, head: 0, claims: true, warn: false, priority }
   }
   const f = faceOf(v.crew), solo = soloOf(v.crew, f)
@@ -551,21 +554,23 @@ const agentsNeed = (v: PanelView, priority: number): Need => {
 const shareCells = (needs: Need[], avail: number, ctxMin: number) => {
   const w = needs.map(() => Math.floor(avail / needs.length))
   let spare = avail - w.reduce((a, b) => a + b, 0)
+  // Every index here comes from needs, so w and needs both hold it.
+  const wd = (j: number) => w[j]!, nd = (j: number) => needs[j]!
   // A column short of its whole need drops a clause anyway, so all above its floor is slack.
-  const slack = (j: number) => Math.max(0, w[j] - (w[j] >= needs[j].cells ? needs[j].cells : needs[j].floor))
+  const slack = (j: number) => Math.max(0, wd(j) - (wd(j) >= nd(j).cells ? nd(j).cells : nd(j).floor))
   const take = (i: number, n: number) => {
     for (; n > 0; n--) {
       const j = spare ? -1 : needs.map((_, j) => j).filter(j => j !== i)
-        .sort((a, b) => slack(b) - slack(a) || w[b] - w[a] || +needs[a].warn - +needs[b].warn || needs[a].priority - needs[b].priority)[0]
+        .sort((a, b) => slack(b) - slack(a) || wd(b) - wd(a) || +nd(a).warn - +nd(b).warn || nd(a).priority - nd(b).priority)[0]
       if (j === undefined) return
-      if (j < 0) spare--; else w[j]--
-      w[i]++
+      if (j < 0) spare--; else w[j] = wd(j) - 1
+      w[i] = wd(i) + 1
     }
   }
-  take(0, ctxMin - w[0])
-  const order = needs.map((_, i) => i).filter(i => needs[i].claims).sort((a, b) => +needs[b].warn - +needs[a].warn || a - b)
+  take(0, ctxMin - wd(0))
+  const order = needs.map((_, i) => i).filter(i => nd(i).claims).sort((a, b) => +nd(b).warn - +nd(a).warn || a - b)
   for (const i of order) {
-    const short = needs[i].cells - w[i], room = spare + needs.reduce((s, _, j) => s + (j === i ? 0 : slack(j)), 0)
+    const short = nd(i).cells - wd(i), room = spare + needs.reduce((s, _, j) => s + (j === i ? 0 : slack(j)), 0)
     if (short > 0 && short <= room) take(i, short)
   }
   return w
@@ -580,14 +585,14 @@ export const panelTree = (v: PanelView): El => {
   // Columns share the row by need; the context column (always first) holds the compact chip when there is one,
   // its icon alone where the whole chip would cost another column its label and value, or a warning its first clause.
   const cells = keys.map(k => (k === 'agents' ? null : cellOf(k, v))), compact = compactOf(v, cells[0]!)
-  const needs = keys.map((k, i) => { const p = cands.find(c => c.key === k)!.priority; return k === 'agents' ? agentsNeed(v, p) : needOf(cells[i], i === 0, p) })
+  const needs = keys.map((k, i) => { const p = cands.find(c => c.key === k)!.priority; return k === 'agents' ? agentsNeed(v, p) : needOf(cells[i] ?? null, i === 0, p) })
   const share = (chip: number) => shareCells(needs.map((n, i) => (i ? n : { ...n, cells: Math.max(n.cells, chip) })), v.bodyColumns - TOGGLE_CELLS, keys.length > 1 ? chip : 0)
-  const keeps = (ws: number[]) => ws.map((n, i) => i === 0 || n >= (needs[i].warn ? needs[i].floor : needs[i].head))
+  const keeps = (ws: number[]) => needs.map((d, i) => i === 0 || (ws[i] ?? 0) >= (d.warn ? d.floor : d.head))
   const whole = share(compact?.cells ?? 0), small = compact ? share(compact.iconCells) : whole
   const iconOnly = !!compact && keeps(whole).some((kept, i) => !kept && keeps(small)[i])
   const widths = iconOnly ? small : whole
   const columns = keys.flatMap((k, i): El[] => {
-    const n = widths[i], w = n * CELL_PX
+    const n = widths[i] ?? 0, w = n * CELL_PX
     if (k === 'agents') return [{ type: 'Box', props: { key: 'col-agents', width: n }, children: [agentsColumn(v, w)] }]
     const c = cells[i]
     return c ? [{ type: 'Box', props: { key: `col-${k}`, width: n }, children: [columnImage(k, c, w, i === 0), ...(k === 'context' && compact ? [compact.el(iconOnly)] : [])] }] : []
