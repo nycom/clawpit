@@ -154,22 +154,31 @@ const activityRuns = (a: CrewAgent, now: number, full = false): [...Run[], Run] 
 const head = (crew: Crew, W: number, cost: boolean): El => {
   // An ended run that failed is counted failed with the held ones, never done.
   const title = clean(crew.title, 60), c = { ...crew.counts, need: alertsOf(crew).need, failed: crew.counts.failed + crew.ended.filter(a => a.prop === 'fail').length }
+  // Items are whole: a count with its word, the cost, the time left. A line never cuts one.
   const part = (count: number, label: string, cls: string): Run[] => [[String(count), cls, 600], [` ${label}`, cls]]
-  const counts: Run[] = [
-    ...(c.need ? [...part(c.need, 'needs you', 'er'), [' · ', 'muted'] as Run] : []),
-    ...(c.failed ? [...part(c.failed, 'failed', 'er'), [' · ', 'muted'] as Run] : []),
-    ...part(c.running, 'running', 'fg'), [' · ', 'muted'], ...part(c.done, 'done', 'fg'),
-  ]
-  const tail: Run[] = [...(cost ? [[` · ${fmtCost(crew.costUsd)}`, 'muted'] as Run] : []), ...(crew.leftMin == null ? [] : [[` · ${fmtLeft(crew.leftMin)}`, 'muted'] as Run])]
+  const countItems: Run[][] = [...(c.need ? [part(c.need, 'needs you', 'er')] : []), ...(c.failed ? [part(c.failed, 'failed', 'er')] : []),
+    part(c.running, 'running', 'fg'), part(c.done, 'done', 'fg')]
+  const costItem: Run[] = [[fmtCost(crew.costUsd), 'muted']]
+  const tailItems: Run[][] = [...(cost ? [costItem] : []), ...(crew.leftMin == null ? [] : [[[fmtLeft(crew.leftMin), 'muted'] as Run]])]
+  const join = (items: Run[][]): Run[] => items.flatMap((it, i) => (i ? [[' · ', 'muted'] as Run, ...it] : it))
+  const fits = (items: Run[][]) => runsWidth(join(items), 12) <= W
+  // The longest run of leading items that fits, at least the first.
+  const lead = (items: Run[][]) => { let k = 1; while (k < items.length && fits(items.slice(0, k + 1))) k++; return items.slice(0, k) }
+  const counts = join(countItems), tail: Run[] = tailItems.flatMap(it => [[' · ', 'muted'] as Run, ...it])
   const segs: Seg[] = [
     ...crew.ended.map((a): Seg => ({ state: a.prop === 'fail' ? 'failed' : 'done', fill: 1 })),
     // A waiting helper needs you, so it gets a segment next to the top-level ones that do.
     ...[...crew.agents.filter(a => a.state === 'need'), ...crew.agents.flatMap(helpersOf).filter(h => h.state === 'need'), ...crew.agents.filter(a => a.state !== 'need')]
       .map((a): Seg => ({ state: a.state === 'need' ? 'need' : a.state === 'failed' ? 'failed' : 'live', role: a.role, fill: Math.max(0.08, a.stepTotal ? a.stepDone / a.stepTotal : 0) })),
   ]
-  // A narrow pane puts the cost and the time left on a second line.
-  const oneRow = !tail.length || runsWidth([...counts, ...tail], 12) <= W
-  const sum = oneRow ? runs(0, 52, 12, [...counts, ...tail], W) : runs(0, 52, 12, counts, W) + runs(0, 68, 12, tail.map(([s, k]): Run => [s.replace(/^ · /, ''), k]).flatMap((r, i) => (i ? [[' · ', 'muted'] as Run, r] : [r])), W)
+  // A narrow pane puts the cost and the time left on a second line, after any count the first line had no room for. A line
+  // that is still too wide drops whole items from its end, the cost before the time left. With nothing for a second line,
+  // the counts keep one.
+  const oneRow = !tailItems.length || fits([...countItems, ...tailItems])
+  let first = oneRow ? [...countItems, ...tailItems] : lead(countItems), second = oneRow ? [] : [...countItems.slice(first.length), ...tailItems]
+  if (!tailItems.length) first = lead(first)
+  while (second.length > 1 && !fits(second)) second = second.includes(costItem) ? second.filter(it => it !== costItem) : second.slice(0, -1)
+  const sum = runs(0, 52, 12, join(first), W) + (oneRow ? '' : runs(0, 68, 12, join(second), W))
   const h = oneRow ? 60 : 76
   const body = text(0, 14, 'fg', 13, fit(title, W, 13, 600), { weight: 600 }) + (segs.length ? `<g transform="translate(0 26)">${segBar(segs, W, 'full')}</g>` : '') + sum
   return image('head', { source: doc(W, h, body), alt: `${title}: ${[...counts, ...tail].map(r => r[0]).join('')}`, width: n(W), height: h }, false)

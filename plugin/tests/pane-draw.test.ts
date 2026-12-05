@@ -272,6 +272,22 @@ test('pane: a summary that does not fit one line puts the cost and the time left
   expect(first).toContain('> done</tspan>'); expect(first).not.toContain('≈$')
 })
 
+test('pane: the summary keeps whole items: a count that will not fit goes to the second line, and the cost goes before it', () => {
+  const lines = (columns: number, over: Partial<ReturnType<typeof paneViewOf>> = {}) => {
+    const s = src(find(paneTree({ ...paneViewOf('both', { columns }), ...over }), 'head'))
+    return [52, 68].map(y => wordsOf(s.match(new RegExp(`<text x="0" y="${y}" font-size="12">(.*?)</text>`))?.[1] ?? ''))
+  }
+  for (let columns = 24; columns <= 60; columns++) {
+    const all = lines(columns).join(' · ')
+    for (const item of ['1 needs you', '1 failed', '2 running', '1 done']) expect(all).toContain(item)
+    expect(all).not.toContain('…'); expect(all).not.toMatch(/(^|· )\d+( ·|$)/)
+  }
+  expect(lines(28)).toEqual(['1 needs you · 1 failed · 2 running', '1 done · ≈$1.06 · ~4m left'])
+  // Where the second line is full, the cost goes first, then the time left.
+  expect(lines(22)).toEqual(['1 needs you · 1 failed', '2 running · 1 done · ~4m left'])
+  expect(lines(16)).toEqual(['1 needs you · 1 failed', '2 running · 1 done'])
+})
+
 test('pane: the drawer opens still; only a line under a second old fades in while the older ones slide down', () => {
   const v = paneViewOf('drawerOpen'), imp = v.crew.agents.find(a => a.id === 'imp')!
   const at = (now: number, log = imp.log) => src(find(paneTree({ ...withAgents(v, a => a.map(x => (x.id === 'imp' ? { ...x, log } : x))), now }), 'drawer-imp'))
