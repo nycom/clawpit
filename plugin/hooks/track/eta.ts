@@ -32,7 +32,11 @@ export const estimate = (h: History, keys: readonly string[], elapsedMs: number)
   return { kind: 'over' }
 }
 
+// The run's own key only (keys[0]): a coarser level pools other stages and tasks, so a 20-minute build would read the
+// minute its type's quick lookups take. A median under a minute is 0, drawn "<1m"; under three runs of its own, null.
 export const usually = (h: History, keys: readonly string[]): number | null => {
-  const s = finest(h, keys)
-  return s ? Math.round(median(s) / 60_000) : null
+  const s = finest(h, keys.slice(0, 1))
+  if (!s) return null
+  const med = median(s)
+  return med < 60_000 ? 0 : Math.round(med / 60_000)
 }

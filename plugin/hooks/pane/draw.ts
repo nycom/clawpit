@@ -292,7 +292,7 @@ const drawer = (a: CrewAgent, W: number, now: number, still: boolean, cost: bool
   const foot: [string, string][] = [['steps', `${a.stepDone}/${a.stepTotal}`], ...(a.tries ? [['tries', String(a.tries)] as [string, string]] : []),
     ['context', `${a.contextPct}%${windowOf(a) ? ` of ${windowOf(a)}` : ''}`], ...(cost ? [['cost', fmtCost(a.costUsd)] as [string, string]] : []),
     ...(cost && hs.length ? [['with helpers', fmtCost(hs.reduce((s, h) => s + h.costUsd, a.costUsd))] as [string, string]] : []), ...(failed ? [['ran', elapsed(a, now)] as [string, string]] : []),
-    ...(a.usuallyMin == null ? [] : [['usually', `${a.usuallyMin}m`] as [string, string]])]
+    ...(a.usuallyMin == null ? [] : [['usually', a.usuallyMin < 1 ? '<1m' : `${a.usuallyMin}m`] as [string, string]])]
   body += `<rect x="${n(x)}" y="${y}" width="${n(W - x - PAD)}" height="1" class="track"/>`
   // Whole items per line; "usually" goes first, when it alone would take another line.
   const place = (items: [string, string][]) => {

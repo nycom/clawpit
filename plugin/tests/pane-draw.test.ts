@@ -346,6 +346,14 @@ test('pane: the drawer footer wraps whole items and drops usually first when tig
   expect(foot(30)).not.toContain('usually'); expect(foot(36)).toContain('usually |4m'); expect(foot(52)).toContain('usually |4m')
 })
 
+test('pane: a usual run under a minute reads "usually <1m", and no history draws no usually', () => {
+  const foot = (usuallyMin: number | null) => {
+    const v = paneViewOf('failed', { columns: 70 }), ui = { ...v.ui, open: 'e2e' }
+    return pieces(find(paneTree(withAgents({ ...v, ui }, as => as.map(a => (a.id === 'e2e' ? { ...a, usuallyMin } : a)))), 'drawer-e2e')!).map(([, p]) => p).join('|')
+  }
+  expect(foot(0)).toContain('usually |<1m'); expect(foot(null)).not.toContain('usually')
+})
+
 test('pane: a cut activity, question or reason carries its full text in a title and the alt, unframed', () => {
   const tip = (e: El) => src(e).match(/<title>([^<]*)<\/title>/)?.[1]
   const rev = find(paneTree(paneViewOf('hydra', { columns: 36 })), 'row-rev')!

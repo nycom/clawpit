@@ -267,7 +267,7 @@ Cap: 30 lines per agent, oldest dropped. Newest first when drawn. Runs that leav
   - `med < elapsed <= p80` → `{ kind: 'left', minutes: ceil((p80 - elapsed) / 60000), slow: true }`
   - `elapsed > p80` → `{ kind: 'over' }`
 - **Wording**: `left` with `minutes >= 1` → `~Nm left`; `minutes` 0 is not possible from `ceil` unless elapsed equals the target, and reads `<1m left`. `slow` adds the word "slower" in `warn`. `over` reads "slower" with no number. `none` shows the running clock, `m:ss`.
-- **Usually** (`usually(history, key)`): the median of the same level, in whole minutes, or `null`.
+- **Usually** (`usually(history, key)`): the median of the full key alone, in whole minutes (0, drawn `<1m`, under a minute), or `null` under 3 runs there. It never falls back: a coarser level pools other stages and tasks, so it says nothing about this run (changed 2026-12-05).
 - **Known limit**: two windows doing read-modify-write on one key can lose a sample.
 
 ### 6.4 This turn and the session (`track/turn.ts`)

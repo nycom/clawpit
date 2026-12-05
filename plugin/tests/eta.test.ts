@@ -37,6 +37,16 @@ test('eta: usually is the median in whole minutes, or null', () => {
   expect(usually({ k: [60_000, 180_000, 240_000, 300_000] }, ['k'])).toBe(4)
   expect(usually({ k: [60_000] }, ['k'])).toBeNull()
 })
+test('eta: usually reads only the run\'s own key, never a coarser level that pools other kinds of run', () => {
+  // A 20-minute build whose own key has one run, beside a type · model level of quick lookups: no figure, not "1m".
+  const keys = ['a · m · implement', 'a · m', 'a']
+  expect(usually({ [keys[0]!]: [1_227_000], 'a · m': [7_000, 9_000, 33_000, 33_000, 1_227_000], a: [7_000, 33_000, 40_000] }, keys)).toBeNull()
+  expect(usually({ [keys[0]!]: [600_000, 1_227_000, 900_000], 'a · m': [7_000, 9_000, 33_000] }, keys)).toBe(15)
+})
+test('eta: a median under a minute is 0, never rounded up to a minute', () => {
+  expect(usually({ k: [20_000, 33_000, 45_000] }, ['k'])).toBe(0)
+  expect(usually({ k: [60_000, 90_000, 120_000] }, ['k'])).toBe(2)
+})
 
 test('eta: stageOf matches as main does, so a non-ASCII letter beside a word does not block it', () => {
   expect(stageOf('préfix the cache')).toBe('fix'); expect(stageOf('api fixé')).toBe('fix'); expect(stageOf('fix_tests')).toBe('')
