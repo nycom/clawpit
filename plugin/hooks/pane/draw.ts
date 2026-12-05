@@ -206,7 +206,7 @@ const ringArt = (W: number, h: number) =>
 const alertRow = (a: CrewAgent, ring: boolean, open: boolean, W: number, now: number): El => {
   const need = a.state === 'need', h = SIZE.needRow, rx = W - PAD - CHEV - GAP, title = clean(a.title, 60), age = waiting(a, now), after = `after ${elapsed(a, now)}`
   const msg = clean(need ? a.question : a.reason, TIP_MAX) || (need ? 'needs you' : `failed after ${elapsed(a, now)}`)
-  const tw = tagWidth(a.role), x = CRAB + GAP + tw + 4, room = (r: number) => W - CRAB - GAP - GAP - r - CHEV - PAD
+  const tw = tagWidth(a.role), x = CRAB + GAP + tw + 4, room = (r: number) => rowRoom(W, r)
   // It fits where its title is whole and the first 2 × MIN_CUT characters of its why sit beside the tag.
   const titleW = textWidth(title, 13, 600), start = textWidth([...msg].slice(0, 2 * MIN_CUT).join(''), 12, 600)
   const dots = Math.max(blocksWidth(a.stepTotal), modelW(a)), failedW = textWidth('failed', 13, 600)
@@ -229,7 +229,7 @@ const alertRow = (a: CrewAgent, ring: boolean, open: boolean, W: number, now: nu
 // agent to name). Its chevron slot stays empty, so its reading lines up with the rows below.
 const sessionRow = (item: Extract<PaneItem, { kind: 'session' }>, W: number, now: number): El => {
   const h = SIZE.needRow, rx = W - PAD - CHEV - GAP, age = minutes(now - item.since), msg = clean(item.question, TIP_MAX) || 'needs you'
-  const room = (r: number) => W - CRAB - GAP - GAP - r - CHEV - PAD
+  const room = (r: number) => rowRoom(W, r)
   const titleW = textWidth('Claude', 13, 600), start = textWidth([...msg].slice(0, 2 * MIN_CUT).join(''), 12, 600)
   const col = alertColumn(r => titleW <= room(r) && start <= room(r), READ, textWidth(`waiting ${age}`, 13, 600), textWidth(age, 13, 600))
   const textW = room(col.read), lines = whyLines(msg, textW, textW)

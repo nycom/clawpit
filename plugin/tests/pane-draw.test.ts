@@ -559,7 +559,21 @@ test('pane: an alert row always shows its why at the width the app gives', () =>
   // The second line wraps under the tag, from the title's x.
   const row = find(paneTree(paneViewOf('needsYou', { columns: 28 })), 'row-e2e')!
   expect(why(row)[0]).toBe('Postgres or'); expect(src(row)).toMatch(/<text x="48" y="53" class="er" font-size="12" font-weight="600">SQLite/)
-  expect(why(find(paneTree(paneViewOf('both', { columns: 28 })), 'row-pln')!)).toEqual(['Ship the', 'release notes in…'])
+  expect(why(find(paneTree(paneViewOf('both', { columns: 28 })), 'row-pln')!)).toEqual(['Ship', 'the release not…'])
+})
+
+test('pane: an alert row keeps the running rows\' gap, 16 px, between its text and its reading column', () => {
+  const TEXT = /<text x="([\d.]+)" y="[\d.]+" class="[^"]*" font-size="(\d+)"( font-weight="(\d+)")?( text-anchor="end")?[^>]*>([^<]*)<\/text>/g
+  for (const s of ['needsYou', 'failed', 'both', 'sessionNeed', 'sessionNeedCrew'] as const) for (let columns = 24; columns <= 52; columns++) {
+    const t = paneTree(paneViewOf(s, { columns }))
+    for (const k of keys(t).filter(x => /^row-|^session$/.test(x))) {
+      const e = find(t, k)!
+      if (!src(e).includes('class="needTint"')) continue
+      const ts = [...src(e).matchAll(TEXT)].map(m => ({ x: +m[1], w: textWidth(unescape(m[6]), +m[2], m[4] ? 600 : 400), end: !!m[5] }))
+      const right = Math.min(...ts.filter(x => x.end).map(x => x.x - x.w)), left = Math.max(...ts.filter(x => !x.end).map(x => x.x + x.w))
+      expect(`${s} ${columns} ${k}: ${right - left >= 16}`).toBe(`${s} ${columns} ${k}: true`)
+    }
+  }
 })
 
 test('pane: a waiting helper keeps "waiting Nm" where its title fits the row, however long its question', () => {
