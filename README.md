@@ -48,6 +48,8 @@ Or from clawpit's own marketplace, with savvy-progress as a line of its own:
 /plugin install savvy-progress --marketplace nycom/claude-kit
 ```
 
+On Claude Code 2.1.335 or later (the newest version checked), clawpit from its own marketplace also installs savvy-progress when the claude-kit marketplace is added, so the last line above can be `/plugin marketplace add nycom/claude-kit` instead. savvy-progress can be turned off or uninstalled on its own, and it stays off through clawpit updates. A project-scope install checks for it only after the folder is trusted and `/reload-plugins` runs.
+
 **Pick one.** Never enable `clawpit@claude-kit` and `clawpit@clawpit` together: they are the same plugin.
 
 Use the savvy-progress from nycom/claude-kit: it carries the step `reason` and `error` fields clawpit reads. Without savvy-progress there are no agents to show, and the empty Agents pane says so with a command to install it.
