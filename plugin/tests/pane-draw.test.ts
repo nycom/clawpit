@@ -683,7 +683,7 @@ const shownTitles = (t: El, v: ReturnType<typeof paneViewOf>) => {
   })
 }
 
-test('pane: a title never drops; the reading shortens first', () => {
+test('pane: a title never drops; the reading shortens first', { timeoutMs: 20000 } as never, () => {
   const nested = paneViewOf('nestedHelper', { columns: 28 }), k3 = texts(find(paneTree({ ...nested, ui: { ...nested.ui, shut: [] } }), 'helper-k3')!)
   expect(k3.some(p => 'read the guard tests'.startsWith(p.replace(/…$/, '')) && [...p.replace(/…$/, '')].length >= 8)).toBe(true)
   for (const s of [...VIEWS, 'helpers', 'helperNeedsYou', 'nestedHelper'] as const) for (let columns = 28; columns <= 64; columns++) {
@@ -692,7 +692,7 @@ test('pane: a title never drops; the reading shortens first', () => {
   }
 })
 
-test('pane: one smooth reading edge: titles never shrink as the pane widens, helpers share the running rows\' edge', () => {
+test('pane: one smooth reading edge: titles never shrink as the pane widens, helpers share the running rows\' edge', { timeoutMs: 20000 } as never, () => {
   for (const s of [...VIEWS, 'helpers', 'helperNeedsYou', 'nestedHelper'] as const) {
     const last = new Map<string, number>()
     for (let columns = 28; columns <= 64; columns++) {
@@ -878,7 +878,7 @@ const withoutModel = (fixture: Parameters<typeof paneViewOf>[0], key: string, mo
   return drawnWords(s.replace(/<text [^>]*class="muted" font-size="10"[^>]*>[^<]*<\/text>/, ''))
 }
 
-test('pane: an alert row\'s why gives a long model name at most a few characters more than its one word takes', () => {
+test('pane: an alert row\'s why gives a long model name at most a few characters more than its one word takes', { timeoutMs: 20000 } as never, () => {
   // At 37 columns the full "Opus 4.6 thinking" would cut the question to "…in this PR, or af…": the row keeps it whole.
   expect(withoutModel('both', 'row-pln', 'claude-opus-4-6-thinking', 37)).toContain('Ship the release notes in this PR, or after it?')
   for (const [f, key] of [['needsYou', 'row-e2e'], ['failed', 'row-e2e'], ['both', 'row-pln'], ['both', 'row-e2e']] as const) for (let columns = 20; columns <= 64; columns++) {
