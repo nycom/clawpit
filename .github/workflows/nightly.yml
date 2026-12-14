@@ -10,7 +10,8 @@ permissions:
 jobs:
   latest:
     name: checks (newest Claude Code)
-    runs-on: macos-latest
+    # Linux, as in ci.yml: hosted macOS runners often go unclaimed and the job is cancelled at 15 minutes without a step run.
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: npm install -g @anthropic-ai/claude-code@latest
