@@ -130,12 +130,12 @@ test('panel: at rest the chip word is muted 400 on the wash; in alarm er 600 on 
   expect(alarm.source).toContain('class="needTint"'); expect(alarm.source).toMatch(/<text class="er"[^>]*font-size="11" font-weight="600">compact</)
   expect(rest.alt).toBe('Compact context: runs /compact')
   expect(alarm.alt).toBe('Compact context now: auto-compacts at 97%')
-  // needTint laid over the surface, then er on it: at least 4.5:1 in both modes.
+  // needTint laid over the surface, then er and warn on it: at least 4.5:1 in both modes.
   const over = (rgba: string, bg: string) => {
     const [r, g, b, a] = rgba.match(/[\d.]+/g)!.map(Number), n = parseInt(bg.slice(1), 16)
     return '#' + [r, g, b].map((c, i) => Math.round(c * a + ((n >> (16 - 8 * i)) & 255) * (1 - a)).toString(16).padStart(2, '0')).join('')
   }
-  for (const m of ['dark', 'light'] as const) expect(contrast(TOKENS.er[m], over(TOKENS.needTint[m], SURFACE[m]))).toBeGreaterThanOrEqual(4.5)
+  for (const m of ['dark', 'light'] as const) for (const t of ['er', 'warn'] as const) expect([t, m, contrast(TOKENS[t][m], over(TOKENS.needTint[m], SURFACE[m])) >= 4.5]).toEqual([t, m, true])
 })
 
 test('panel: where the column cannot give the chip its cells, the chip is the icon alone', () => {
