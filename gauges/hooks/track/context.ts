@@ -1,6 +1,6 @@
 import type { ContextStat } from '../../types'
 
-export type CtxInput = { percent?: number; tokens?: number; breakdown?: { percentage: number; totalTokens: number; rawMaxTokens: number; autoCompactThreshold?: number; isAutoCompactEnabled: boolean; categories: { name: string; tokens: number; kind: string }[] } }
+export type CtxInput = { percent?: number; tokens?: number; window?: number; breakdown?: { percentage: number; totalTokens: number; rawMaxTokens: number; autoCompactThreshold?: number; isAutoCompactEnabled: boolean; categories: { name: string; tokens: number; kind: string }[] } }
 
 export const pushTurn = (history: number[], totalTokens: number): number[] =>
   totalTokens < (history.at(-1) ?? -Infinity) ? [totalTokens] : [...history, totalTokens].slice(-10)
@@ -15,20 +15,30 @@ const turnsLeftOf = (b: NonNullable<CtxInput['breakdown']>, used: number, histor
   return Math.max(0, Math.floor(((b.autoCompactThreshold ?? b.rawMaxTokens) - used) / median(growth)))
 }
 
-// The tokens in use: the last response's real count, else (a fresh or just-compacted window) the breakdown's estimate.
-export const usedOf = (c: CtxInput): number | undefined => c.tokens ?? c.breakdown?.totalTokens
+// The tokens in use: the last request's real count, else (a fresh or just-compacted window) the breakdown's estimate.
+// The real count leaves out what came after that request (its answer, a tool's result), which the estimate counts: the higher wins.
+export const usedOf = (c: CtxInput): number | undefined =>
+  c.tokens === undefined ? c.breakdown?.totalTokens : Math.max(c.tokens, c.breakdown?.totalTokens ?? 0)
+
+// The reading a compaction leaves, from its own size after: the engine installs it only once the hooks return, so a usage
+// read inside the hook still sees the old window. No real count until the next response; the msgs share is gone with them.
+export const afterCompaction = (c: CtxInput, tokensAfter: number): CtxInput => ({
+  window: c.window,
+  percent: c.window ? Math.round(tokensAfter / c.window * 100) : undefined,
+  breakdown: c.breakdown && { ...c.breakdown, totalTokens: tokensAfter, percentage: tokensAfter / c.breakdown.rawMaxTokens * 100, categories: [] },
+})
 
 export const contextOf = (c: CtxInput, history: number[]): ContextStat | null => {
   const b = c.breakdown
   // Against the compaction window, the one that runs out; the real count where there is one, unrounded (drawing rounds).
-  const pct = b ? (c.tokens === undefined ? b.percentage : Math.min(100, c.tokens / b.rawMaxTokens * 100)) : c.percent
+  const pct = b ? (c.tokens === undefined ? b.percentage : Math.min(100, usedOf(c)! / b.rawMaxTokens * 100)) : c.percent
   if (pct === undefined) return null
   const autoPct = b && b.isAutoCompactEnabled && b.autoCompactThreshold !== undefined ? Math.round(b.autoCompactThreshold / b.rawMaxTokens * 100) : null
   const msgs = b?.categories.find(r => r.name === 'Messages' && r.kind === 'used')
   return {
     pct,
     msgsPct: b && msgs ? Math.round(msgs.tokens / b.rawMaxTokens * 100) : null,
-    turnsLeft: b ? turnsLeftOf(b, c.tokens ?? b.totalTokens, history) : null,
+    turnsLeft: b ? turnsLeftOf(b, usedOf(c)!, history) : null,
     autoPct,
     alarm: Math.round(pct) >= Math.min(90, (autoPct ?? 97) - 7),   // the shown value: 89.6 reads 90%
   }

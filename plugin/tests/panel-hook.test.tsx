@@ -11,7 +11,7 @@ const BAND = { bodyColumns: 120, hasSurvey: false, maxRows: 5 }
 
 // The engine beneath clawpit: a frozen clock, a store in memory, the answers each event needs,
 // a record of every atom write and of every command run.
-const setup = (on: OnT, o: { store?: Record<string, unknown>; usage?: unknown; surfaces?: string[] } = {}) => {
+const setup = (on: OnT, o: { store?: Record<string, unknown>; usage?: unknown; surfaces?: string[]; run?: (command: string) => unknown } = {}) => {
   const clock = mock.clock(on, { now: T0 })
   const store = new Map<string, unknown>(Object.entries(o.store ?? {}))
   const storeSets: string[] = []
@@ -29,7 +29,8 @@ const setup = (on: OnT, o: { store?: Record<string, unknown>; usage?: unknown; s
   const opens: string[] = []
   on('ui.open', (_$, e) => { opens.push(e.id); return { value: { isPlaced: true } } })
   const commands: string[] = []
-  on('command.run', (_$, e) => { commands.push(e.command); return { text: '' } })
+  // `run` answers a command in the test's place: it may hold it or throw.
+  on('command.run', async (_$, e) => { commands.push(e.command); await o.run?.(e.command); return { text: '' } })
   const writes: { plugin: string; key: string; value: unknown }[] = []
   on('state.set', (_$, e, next) => { writes.push({ plugin: e.plugin, key: e.key, value: e.value }); return next(e) })
   const mine = () => writes.filter(w => w.plugin === 'clawpit').length
@@ -120,66 +121,104 @@ const prompt = ($: $T, kind: string) => $.prompt.submit({ text: 'go', wait: fals
 const MSG = [{ role: 'user', text: 'summary', toolUses: [] }]
 const compact = ($: $T) => $.session.compact({ trigger: 'manual', messages: MSG } as never)
 
-test('panel hook: in alarm the compact chip runs /compact once until the person prompts again; the context column still runs /context', async ($, on) => {
-  const w = setup(on, { usage: { ...USAGE, context: { window: 200_000, percent: 92 } } })
-  on('prompt.submit', (_$, e) => ({ text: e.text }))
+// A core compaction as the engine reports it: the summary, and its size after.
+const compacted = (tokensAfter?: number) => () => ({ messages: MSG, ...(tokensAfter === undefined ? {} : { tokensAfter }) }) as never
+// /compact held until the test lets it go, as the engine holds it until the session is idle.
+const held = () => {
+  const sent = { release: () => {}, run: (command: string) => (command === 'compact' ? new Promise<void>(r => { sent.release = r }) : undefined) }
+  return sent
+}
+const settle = () => new Promise(r => setTimeout(r, 0))
+
+test('panel hook: in alarm the compact chip sends /compact once while it waits; the context column still runs /context', async ($, on) => {
+  const sent = held()
+  const w = setup(on, { usage: { ...USAGE, context: { window: 200_000, percent: 92 } }, run: sent.run })
+  const n = () => w.commands.filter(c => c === 'compact').length
   await start($)
   const ui = await band($)
   expect(((await ui.find({ key: 'compact' })) as unknown as Node).type).toBe('Client')
-  await pressAt(ui, 'compact')
-  expect(w.commands).toEqual(['compact'])
-  await pressAt(ui, 'compact')
-  expect(w.commands).toEqual(['compact'])   // already sent: a second press sends nothing
-  await prompt($, 'task-notification')
-  await pressAt(ui, 'compact')
-  expect(w.commands).toEqual(['compact'])   // only the person's own prompt clears it
-  await prompt($, 'composer')
-  await pressAt(ui, 'compact')
-  expect(w.commands).toEqual(['compact', 'compact'])
+  await pressAt(ui, 'compact'); await settle(); await pressAt(ui, 'compact'); await settle()
+  expect(n()).toBe(1)   // already sent: a second press sends nothing
+  sent.release(); await settle()
+  await pressAt(ui, 'compact'); await settle()
+  expect(n()).toBe(2)   // it ran and nothing compacted: the chip sends again
   await pressAt(ui, 'col-context')
   expect(w.commands).toEqual(['compact', 'compact', 'context'])
   await ui.unmount()
 })
 
 test('panel hook: a compact that fails or is skipped leaves the chip pressable', async ($, on) => {
-  const w = setup(on, { usage: { ...USAGE, context: { window: 200_000, percent: 92 } } })
   let fail = true, skip = true
-  on('command.run', { command: 'compact' }, (_$, e, next) => { if (fail) throw new Error('refused'); return next(e) })
+  const w = setup(on, { usage: { ...USAGE, context: { window: 200_000, percent: 92 } }, run: () => { if (fail) throw new Error('refused') } })
   on('session.compact', () => (skip ? { skip: 'nothing to compact' } : { messages: MSG }))
   await start($)
   const ui = await band($)
   await pressAt(ui, 'compact')
-  await new Promise(r => setTimeout(r, 0))
+  await settle()
   fail = false
-  await pressAt(ui, 'compact')
-  expect(w.commands).toEqual(['compact'])
+  await pressAt(ui, 'compact'); await settle()
+  expect(w.commands).toEqual(['compact', 'compact'])   // the failed one left the chip pressable
   await compact($)
-  await pressAt(ui, 'compact')
-  expect(w.commands).toEqual(['compact', 'compact'])
+  await pressAt(ui, 'compact'); await settle()
+  expect(w.commands).toEqual(['compact', 'compact', 'compact'])   // so did a skipped compaction
   skip = false
   await compact($)
-  await pressAt(ui, 'compact')
-  expect(w.commands).toEqual(['compact', 'compact'])   // a compaction that stands: nothing more to send
+  await pressAt(ui, 'compact'); await settle()
+  expect(w.commands).toEqual(['compact', 'compact', 'compact'])   // a compaction that stands: nothing more to send
   await ui.unmount()
 })
 
-test('panel hook: after a compaction the context reading refreshes and the chip waits for the next prompt', async ($, on) => {
-  const usage: { startedAt: number; context: Record<string, unknown>; rateLimits: never[]; cost: { usd: number } } = { ...USAGE, context: { window: 200_000, tokens: 184_000, percent: 92 } }
-  const w = setup(on, { usage })
-  on('session.compact', () => ({ messages: MSG }) as never)
+test('panel hook: a compaction shows its own size at once, though the usage still reads the old window', async ($, on) => {
+  // The engine installs the compaction after the hooks return, so a read inside the hook still sees 92%.
+  const usage = { ...USAGE, context: { window: 200_000, tokens: 184_000, percent: 92 } as Record<string, unknown> }
+  setup(on, { usage })
+  on('session.compact', compacted(18_000))
   await start($)
   const ui = await band($)
   const value = async () => (await image(ui, 'col-context'))!.alt
   expect(await value()).toContain('92%')
-  usage.context = { window: 200_000, breakdown: { percentage: 9, totalTokens: 18_000, rawMaxTokens: 200_000, isAutoCompactEnabled: false, categories: [] } }
   await compact($)
   expect(await value()).toContain('9%')
   expect(await value()).not.toContain('92%')
   expect(await ui.find({ key: 'compact' })).toBeUndefined()
-  usage.context = { window: 200_000, tokens: 150_000, percent: 75 }
-  await compact($)
+  await ui.unmount()
+})
+
+test('panel hook: after an auto compaction the chip waits until the window refills, a prompt or not', async ($, on) => {
+  const usage = { ...USAGE, context: { window: 200_000, tokens: 184_000, percent: 92 } as Record<string, unknown> }
+  const w = setup(on, { usage })
+  on('session.measure', (_$, e) => ({ changed: e.changed }))
+  on('session.compact', compacted(110_000))
+  await start($)
+  const ui = await band($)
+  await $.session.compact({ trigger: 'auto', messages: MSG } as never)
   await pressAt(ui, 'compact')
-  expect(w.commands).toEqual([])   // the last thing in the conversation is a compaction: nothing to send
+  expect(w.commands).toEqual([])   // the last thing in the conversation is a compaction (55%): nothing to send
+  const bd = (totalTokens: number) => ({ percentage: totalTokens / 2_000, totalTokens, rawMaxTokens: 200_000, isAutoCompactEnabled: false, categories: [] })
+  usage.context = { window: 200_000, breakdown: bd(110_000) }   // installed: no real count until the next response
+  await $.session.measure({ changed: ['context'] } as never)
+  await pressAt(ui, 'compact')
+  expect(w.commands).toEqual([])
+  usage.context = { window: 200_000, tokens: 130_000, percent: 65, breakdown: bd(130_000) }   // the same turn worked on: the window refilled
+  await $.session.measure({ changed: ['context'] } as never)
+  await pressAt(ui, 'compact')
+  expect(w.commands).toEqual(['compact'])
+  await ui.unmount()
+})
+
+test('panel hook: after a compaction the person\'s own prompt makes the chip send again', async ($, on) => {
+  const w = setup(on, { usage: { ...USAGE, context: { window: 200_000, tokens: 184_000, percent: 92 } } })
+  on('session.compact', compacted(120_000))
+  on('prompt.submit', (_$, e) => ({ text: e.text }))
+  await start($)
+  const ui = await band($)
+  await compact($)
+  await prompt($, 'task-notification')
+  await pressAt(ui, 'compact')
+  expect(w.commands).toEqual([])   // a notification is not the person
+  await prompt($, 'composer')
+  await pressAt(ui, 'compact')
+  expect(w.commands).toEqual(['compact'])
   await ui.unmount()
 })
 
@@ -545,13 +584,14 @@ test('wiring: a /clear or a /resume starts the readings over; a compaction, a st
 
 test('wiring: the context history starts over on a /clear, not on a compaction', async ($, on) => {
   const breakdown = { percentage: 30, totalTokens: 60_000, rawMaxTokens: 200_000, isAutoCompactEnabled: false, categories: [] }
-  const w = setup(on, { usage: { ...USAGE, context: { window: 200_000, percent: 30, breakdown } } })
+  const context = { window: 200_000, percent: 30, tokens: 60_000, breakdown }
+  const w = setup(on, { usage: { ...USAGE, context } })
   on('classic.SessionStart', () => ({}))
   on('session.measure', (_$, e) => ({ changed: e.changed }))
   const turnsLeft = () => (w.last('stats') as StatsW).context?.turnsLeft
   let n = 0
   const turnAt = async (totalTokens: number) => {
-    breakdown.totalTokens = totalTokens
+    breakdown.totalTokens = totalTokens; context.tokens = totalTokens
     await $.session.measure({ changed: ['context'] } as never)
     await $.turn.start({ text: 'go', turnId: `t${++n}` } as never)
     await $.turn.complete(DONE(`t${n}`) as never)

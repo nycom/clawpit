@@ -13,7 +13,7 @@ import { parseTests } from './track/tests'
 import { STAGES, estimate, keysOf, record, usually, type History } from './track/eta'
 import { emptyTurn, IDLE_ARM_MS, isArmed, onComplete, onCost, onLines, onStart, tokensOf, type TurnState } from './track/turn'
 import { paceOf } from './track/pace'
-import { contextOf, pushTurn, usedOf, type CtxInput } from './track/context'
+import { afterCompaction, contextOf, pushTurn, usedOf, type CtxInput } from './track/context'
 import { codeOf } from './track/code'
 import { clip, oneLine } from './text'
 import { MOTION } from './tokens'
@@ -75,7 +75,8 @@ type Mem = {
   bgShown: boolean                                // a background row reads a clock in minutes: running, or a wakeup's countdown
   stopped: Map<string, number>                    // background ids stopped from the pane, with the start they were stopped at
   promptAt: number                                // the person's last prompt: a failed background row shows until the next one
-  compacted: boolean                              // a /compact is sent or done and the person has not prompted since: a press sends nothing
+  compactSent: boolean                            // the chip's /compact waits to run: a press sends nothing
+  compacted: boolean                              // a compaction stands, and no real count or own prompt since: a press sends nothing
   stopping: Set<string>                           // background row hashes whose Stop call is running
   bgLatest: BgRow[]                               // savvy's background rows as its last write, from the observer or boot
   ticker: Timer | null
@@ -94,7 +95,7 @@ type Mem = {
 }
 export const fresh = (): Mem => ({
   facts: emptyFacts(), logs: {}, seen: [], parents: {}, spawns: {}, history: {}, recorded: new Set(), turn: emptyTurn(), tests: null,
-  ctx: {}, ctxHistory: [], limits: [], settles: {}, planSince: null, needShown: false, bgShown: false, stopped: new Map(), promptAt: 0, compacted: false,
+  ctx: {}, ctxHistory: [], limits: [], settles: {}, planSince: null, needShown: false, bgShown: false, stopped: new Map(), promptAt: 0, compactSent: false, compacted: false,
   stopping: new Set(), bgLatest: [], ticker: null, period: 0, wake: null, restore: false, paneAsked: false, benchReg: null, setupReg: null,
   bench: null, offers: [], showCost: true, hour12: false, savvyRows: true, refused: new Set(),
 })
@@ -121,7 +122,9 @@ const statsOf = (now: number, code: Stats['code']): Stats =>
   ({ context: contextOf(mem.ctx, mem.ctxHistory), limits: paceOf(mem.limits, now), turn: mem.turn.turn, tests: mem.tests, session: mem.turn.session, code })
 
 const takeUsage = (u: { context: CtxInput; rateLimits: SessionRateLimit[]; cost?: { usd: number } }) => {
-  mem.ctx = { percent: u.context.percent, tokens: u.context.tokens, breakdown: u.context.breakdown }
+  mem.ctx = { percent: u.context.percent, tokens: u.context.tokens, window: u.context.window, breakdown: u.context.breakdown }
+  // A real count comes only from a response after the compaction: the window has refilled.
+  if (u.context.tokens !== undefined) mem.compacted = false
   mem.limits = u.rateLimits
   mem.turn = onCost(mem.turn, usdOf(u))
 }
@@ -495,8 +498,8 @@ export const register: Register = (on, options) => {
       if (e.agentId === undefined) {
         let usd = mem.turn.session.costUsd
         try { usd = usdOf(await $.session.usage()) } catch (err) { fault('turn.complete: usage', err) }
-        const used = usedOf(mem.ctx)
-        if (mem.ctx.breakdown && used !== undefined) mem.ctxHistory = pushTurn(mem.ctxHistory, used)
+        // Real counts only: an estimate among them would make one growth step out of two different measures.
+        if (mem.ctx.breakdown && mem.ctx.tokens !== undefined) mem.ctxHistory = pushTurn(mem.ctxHistory, usedOf(mem.ctx)!)
         mem.turn = onComplete(mem.turn, { isMain: true, durationMs: e.durationMs, tokens }, at, usd)
         mem.wake?.cancel()
         mem.wake = $.clock.after(IDLE_ARM_MS, () => void writeTick($))
@@ -519,12 +522,17 @@ export const register: Register = (on, options) => {
     return out
   })
 
-  // A compaction empties the window, and no measure need follow before the next response: read it now.
+  // A compaction empties the window, and no measure follows before the next response. The engine installs it only after
+  // this returns, so a usage read here sees the old window: the reading comes from the compaction's own size after.
+  // shortcut: a compaction that reports no size (a hook answered for core) keeps the old reading until the next read.
   on('session.compact', async ($, e, next) => {
     const out = await next(e)
     if (e.agentId !== undefined || e.trigger === 'precompute') return out
+    mem.compactSent = false
     mem.compacted = out.messages !== undefined
-    try { await measure($) } catch (err) { fault('session.compact', err) }
+    const after = out.messages ? out.tokensAfter : undefined
+    if (after === undefined) return out
+    try { await boot($); mem.ctx = afterCompaction(mem.ctx, after); await writeStats($); await retick($) } catch (err) { fault('session.compact', err) }
     return out
   })
 
@@ -672,7 +680,15 @@ export const register: Register = (on, options) => {
       else if (press === 'open') await openPane($)
       else if (press.startsWith('open:') && press.length > 5) { const id = press.slice(5); await update($, ui, (u): Ui => ({ ...u, open: id, view: 'crew' })); await openPane($) }
       // Queued until the session is idle, so not awaited: the press answers at once, one command per press.
-      else if (press === 'compact') { if (!mem.compacted) { mem.compacted = true; void $.command.run({ command: press }).catch(err => { mem.compacted = false; fault('press: command', err) }) } }
+      // One /compact at a time, none over a compaction that stands; once it has run (installed by then), read the window again.
+      else if (press === 'compact') {
+        if (!mem.compactSent && !mem.compacted) {
+          mem.compactSent = true
+          void $.command.run({ command: press })
+            .then(() => { mem.compactSent = false; return measure($) }, err => { mem.compactSent = false; fault('press: command', err) })
+            .catch(err => fault('press: compact reread', err))
+        }
+      }
       else if (press === 'usage' || press === 'context') void $.command.run({ command: press }).catch(err => fault('press: command', err))
       else if (press === 'ended') await update($, ui, u => ({ ...u, shut: toggle(u.shut, 'ended') }))
       else if (press.startsWith('row:') && press.length > 4) { const id = press.slice(4); await update($, ui, u => ({ ...u, open: u.open === id ? null : id })); await jumpIn($, id) }
