@@ -7,7 +7,7 @@ import { icon } from '../hooks/icons'
 import { crab } from '../hooks/crab'
 import { NOW, RESET_5H, RESET_7D, type StateName } from './fixtures/states'
 import { fmtReset } from '../hooks/text'
-import { EMPTY_CREW, STILL } from '../hooks/model'
+import { alertsOf, EMPTY_CREW, STILL } from '../hooks/model'
 import { panelLoopCount, viewOf } from './build'
 
 const all = (e: El | string): El[] => (typeof e === 'string' ? [] : [e, ...(e.children ?? []).flatMap(all)])
@@ -734,7 +734,7 @@ test('panel: folded, the crab dresses as the session need when it waited longest
     const v = viewOf('sessionNeedCrew', { bodyColumns }), m = propsOf(find(panelTree({ ...v, ui: { ...v.ui, size: 'gauges' } }), 'mascot')!)
     const say = allTexts(m.source).at(-1)!
     expect(['Claude needs you', 'needs you']).toContain(say); said.add(say)
-    expect(m.alt).toBe(`Agents: show them all. ${v.crew.agents.length} agents, Claude needs you`)
+    expect(m.alt).toBe(`Agents: show them all. ${v.crew.agents.length} agents, 2 need you: Claude needs you`)
   }
   expect([...said].sort()).toEqual(['Claude needs you', 'needs you'])
   // An agent asked first: it keeps the face, and the toggle names an agent.
@@ -845,6 +845,28 @@ test('panel: at the one-line size the agent state reads whole or not at all', ()
   // The struggling face is the one under test there: its words are on screen when the row is wide.
   const wide = viewOf('failed', { bodyColumns: 140, crew: struggling, armed: false })
   expect(words(sourceOf(panelTree({ ...wide, ui: { ...wide.ui, size: 'line' } }), 'mascot'))).toMatch(/3 failed tries/)
+})
+
+// The count badge: in an alert, red with how many need you or failed; calm, the crew count in fg; none for a crew of 1.
+const badgeOf = (src: string) => { const m = /<rect[^>]*rx="7\.5" class="(red|fg)"\/><text[^>]*>(\d+)<\/text>/.exec(src); return m ? [m[1], m[2]] : null }
+test('panel: folded, the badge counts the alerts in red and the crew in fg; the alt names both numbers', () => {
+  for (const size of ['gauges', 'line'] as const) {
+    const at = (s: StateName, over: Partial<PanelView> = {}) => { const v = viewOf(s, over); return propsOf(find(panelTree({ ...v, ui: { ...v.ui, size } }), 'mascot')!) }
+    const need = at('needsYou'), n = viewOf('needsYou').crew.agents.length
+    expect([size, badgeOf(need.source)]).toEqual([size, ['red', '1']])
+    expect(need.alt).toBe(`Agents: show them all. ${n} agents, 1 needs you: e2e tests needs you`)
+    // Needs you and failed together: both counted; a helper and the main session count as alertsOf counts them.
+    const both = viewOf('both').crew, alerts = alertsOf(both)
+    expect(badgeOf(at('both').source)).toEqual(['red', String(alerts.need + alerts.failed)])
+    expect(at('both').alt).toMatch(new RegExp(`^Agents: show them all\\. ${both.agents.length} agents, ${alerts.need} needs? you, ${alerts.failed} failed: `))
+    const withSession = { ...both, sessionNeed: { question: 'q', since: NOW - 3_600_000 } }
+    expect(badgeOf(at('both', { crew: withSession }).source)).toEqual(['red', String(alerts.need + alerts.failed + 1)])
+    // Calm: the crew in fg, and the alt says only the crew.
+    const calm = at('hydra'), k = viewOf('hydra').crew.agents.length
+    expect(badgeOf(calm.source)).toEqual(['fg', String(k)]); expect(calm.alt).toMatch(new RegExp(`^Agents: show them all\\. ${k} agents, next: `))
+    // A crew of 1 shows no badge, alert or not.
+    expect(badgeOf(at('oneNeedsYou').source)).toBeNull()
+  }
 })
 
 // Background work: the folded agents column and, at full size, one muted chip; neither is an agent.
