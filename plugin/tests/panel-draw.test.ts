@@ -888,9 +888,11 @@ test('panel: with background work alone, the folded column reads its lead icon, 
   expect(words(cron.source)).toBe('background1running or waiting'); expect(cron.source).toContain(icon('cron', 12, 's-muted'))
   expect(panelLoopCount(bgOnly('gauges'))).toBe(0)
 })
-test('panel: at one line, background work alone shows its lead icon and "4 · next 7m · 1 failed", the failed clause last', () => {
+test('panel: at one line, background work alone shows its lead icon and "4 tasks · next 7m · 1 failed", the failed clause last', () => {
   const m = propsOf(find(panelTree(bgOnly('line')), 'mascot')!)
-  expect(words(m.source)).toBe('4 · next 7m · 1 failed'); expect(m.press).toBe('open'); expect(m.source).toContain(icon('wakeup', 12, 's-muted'))
+  expect(words(m.source)).toBe('4 tasks · next 7m · 1 failed');
+  // One task takes the singular.
+  expect(words(propsOf(find(panelTree(bgOnly('line', { running: 1, waiting: 0, failed: 0, lead: 'shell' })), 'mascot')!).source)).toBe('1 task'); expect(m.press).toBe('open'); expect(m.source).toContain(icon('wakeup', 12, 's-muted'))
 })
 test('panel: at full size, background work alone draws one muted chip: running, what fires next, failed; an agent chip or a session need replaces it', () => {
   const chipOf = (b: BgCrew, now = NOW, bodyColumns = 96) => propsOf(find(panelTree({ ...bgOnly('full', b, bodyColumns), now }), 'chip-background')!)
@@ -908,7 +910,7 @@ test('panel: at full size, background work alone draws one muted chip: running, 
   expect(find(panelTree(viewOf('idle')), 'chip-background')).toBeUndefined()
 })
 test('panel: narrow, background words drop whole from the right and the failed clause stays; at one line the icon stands bare last', () => {
-  const line = ['4 · next 7m · 1 failed', '4 · 1 failed', '1 failed', ''], chip = ['2 running · wakeup in 7m · 1 failed', '2 running · 1 failed', '2 · 1 failed']
+  const line = ['4 tasks · next 7m · 1 failed', '4 tasks · 1 failed', '1 failed', ''], chip = ['2 running · wakeup in 7m · 1 failed', '2 running · 1 failed', '2 · 1 failed']
   const seen = new Set<string>()
   for (let bodyColumns = 28; bodyColumns <= 120; bodyColumns++) {
     const l = words(propsOf(find(panelTree(bgOnly('line', SAMPLE, bodyColumns)), 'mascot')!).source)

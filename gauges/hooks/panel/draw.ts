@@ -253,9 +253,11 @@ const chipSays = (b: Bg, now: number): Run[][] => {
   const nx: Run | null = b.next ? [`${b.next.kind} ${nextIn(b, now)}`, 'muted'] : b.waiting ? [`${b.waiting} waiting`, 'muted'] : null
   return [clauses(r, nx, failedRun(b)), clauses(r, failedRun(b)), clauses(rn, failedRun(b))].filter(x => x.length)
 }
-// The one-line row: "4 · next 7m · 1 failed", the failed clause last; next drops first, then the count, then the icon stands bare.
+const tasks = (k: number) => (k === 1 ? 'task' : 'tasks')
+// The one-line row: "4 tasks · next 7m · 1 failed", the failed clause last; next drops first, then the count with its noun,
+// then the icon stands bare.
 const lineSays = (b: Bg, now: number): Run[][] => {
-  const a: Run | null = activeOf(b) ? [`${activeOf(b)}`, 'muted'] : null, nx: Run | null = b.next ? [`next ${nextIn(b, now).replace(/^in /, '')}`, 'muted'] : null
+  const a: Run | null = activeOf(b) ? [`${activeOf(b)} ${tasks(activeOf(b))}`, 'muted'] : null, nx: Run | null = b.next ? [`next ${nextIn(b, now).replace(/^in /, '')}`, 'muted'] : null
   return [clauses(a, nx, failedRun(b)), clauses(a, failedRun(b)), clauses(failedRun(b))].filter(x => x.length)
 }
 // The folded column's line under the count: "1 failed · next 7m", dropping whole from the right.
@@ -263,7 +265,6 @@ const underSays = (b: Bg, now: number): Run[][] => {
   const nx: Run | null = b.next ? [`next ${nextIn(b, now).replace(/^in /, '')}`, 'muted'] : null
   return b.failed || nx ? [clauses(failedRun(b), nx), clauses(failedRun(b))].filter(x => x.length) : [[['running or waiting', 'muted']]]
 }
-const tasks = (k: number) => (k === 1 ? 'task' : 'tasks')
 const bgAlt = (b: Bg, now: number) => (activeOf(b)
   ? `${activeOf(b)} background ${tasks(activeOf(b))} running or waiting${b.failed ? `, ${b.failed} failed` : ''}${b.next ? `, next: ${b.next.kind} ${nextIn(b, now)}` : ''}`
   : `${b.failed} failed background ${tasks(b.failed)}`)
