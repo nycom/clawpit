@@ -342,6 +342,12 @@ test('pane: past forty agents the crew bar is proportional runs by state, with e
   expect(bar(few).length).toBeGreaterThanOrEqual(40); expect(src(find(few, 'head'))).not.toContain('<title>')
 })
 
+test('pane: the helpers toggle is a 24px hit target; its drawing keeps its place', () => {
+  const k = find(paneTree(paneViewOf('hydra')), 'kids-rev')!
+  expect(inner(k).height).toBe(24); expect(src(k)).toMatch(/height="24" viewBox="0 0 [\d.]+ 24"/)
+  expect(src(k)).toContain('transform="translate(48 6)')
+})
+
 test('pane: a folded toggle names the helpers that need you in er', () => {
   const v = { ...waitingHelper(), showCost: false }, kids = (shut: string[]) => find(paneTree({ ...v, ui: { ...v.ui, shut } }), 'kids-rev')!
   expect(words(kids(['rev']))).toBe('2 helpers · 1 needs you'); expect(src(kids(['rev']))).toMatch(/class="er"[^>]*> · 1 needs you</)
