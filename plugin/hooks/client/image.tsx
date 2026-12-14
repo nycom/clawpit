@@ -20,8 +20,10 @@ const Image: ClientModule<ImageProps, Local> = (p, surface) => {
   })
   surface.onKey(e => { if (e.key === 'return' || e.key === ' ') press() })
   // Never isInteractive: the desktop draws that Svg in a frame, which takes the pointer from this Client and its press.
-  const svg = h('Svg', { source: p.source, alt: p.alt, width: p.width, height: p.height }) as RenderElement
-  if (!p.hover) return svg
+  // An image whose hit target is larger than its drawing draws its own hover, so no wash covers the whole target.
+  const hovered = !!p.hover && (surface.state?.isHover ?? false)
+  const svg = h('Svg', { source: hovered && p.hoverSource ? p.hoverSource : p.source, alt: p.alt, width: p.width, height: p.height }) as RenderElement
+  if (!p.hover || p.hoverSource) return svg
   const { Box } = surface.elements
   return <Box backgroundColor={surface.state?.isHover ? '#80808014' : undefined}>{svg}</Box>
 }

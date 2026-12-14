@@ -169,16 +169,18 @@ const columnImage = (key: ColumnKey, c: Cell, w: number, first: boolean): El => 
 const COMPACT_H = 18, COMPACT_W = 6 + 12 + 4 + widthOf('compact', 11, 600) + 6, COMPACT_ICON_W = 20, COMPACT_HIT = 24
 const compactImage = (v: PanelView, iconOnly: boolean, line = false): El => {
   const ctx = v.stats.context!, w = +(iconOnly ? COMPACT_ICON_W : COMPACT_W).toFixed(2), st = v.compact
-  const failed = typeof st === 'object' ? clean(st.failed, 120) : null, waits = st === 'sent' || st === 'compacted', loud = failed !== null || (ctx.alarm && !waits)
+  const failed = typeof st === 'object' ? clean(st.failed, 120).replace(/[\s.!?:;,]+$/, '') : null, waits = st === 'sent' || st === 'compacted', loud = failed !== null || (ctx.alarm && !waits)
   const alt = failed !== null ? `Compact failed: ${failed}. Runs /compact again` : st === 'sent' ? 'Compact sent' : st === 'compacted' ? 'Compacted, waiting for the next reading'
     : ctx.alarm ? `Compact context now: ${contextText(ctx, v.stats.session.turns)}` : 'Compact context: runs /compact'
-  const chip = `<rect x="0" y="0" width="${w}" height="${COMPACT_H}" rx="6" class="${loud ? 'needTint' : 'wash'}"/>`
+  const rect = (cls: string) => `<rect x="0" y="0" width="${w}" height="${COMPACT_H}" rx="6" class="${cls}"/>`
+  const chip = (hover: boolean) => rect(loud ? 'needTint' : 'wash') + (hover ? rect('wash') : '')
     + at(iconOnly ? 4 : 6, 3, icon(failed !== null ? 'cross' : waits ? 'check' : 'squeeze', 12, `s-${failed !== null ? 'er' : waits ? 'muted' : contextTone(v.stats)}`))
     + (iconOnly ? '' : text(22, 12.5, 'compact', 11, loud ? 'er' : 'muted', loud ? { w: 600 } : {}))
   // A 24 by 24 hit target at least: the band is transparent below the chip in the column, so under its Box's top it does
   // not move; the line centres its items, so there it is split above and below.
-  const hw = Math.max(w, COMPACT_HIT), body = at(0, line ? (COMPACT_HIT - COMPACT_H) / 2 : 0, waits ? `<g opacity=".55">${chip}</g>` : chip)
-  return image('compact', { source: doc(hw, COMPACT_HIT, body), alt, width: hw, height: COMPACT_HIT, press: 'compact', ...(waits ? {} : { hover: true }) }, false)
+  // Hover is a second wash on the chip's own rect, so the transparent band never shows; an inert chip has none.
+  const hw = Math.max(w, COMPACT_HIT), src = (hover: boolean) => doc(hw, COMPACT_HIT, at(0, line ? (COMPACT_HIT - COMPACT_H) / 2 : 0, waits ? `<g opacity=".55">${chip(false)}</g>` : chip(hover)))
+  return image('compact', { source: src(false), alt, width: hw, height: COMPACT_HIT, press: 'compact', ...(waits ? {} : { hover: true, hoverSource: src(true) }) }, false)
 }
 const compactOf = (v: PanelView, c: Cell): { el: (iconOnly: boolean) => El; cells: number; iconCells: number } | null => {
   const ctx = v.stats.context

@@ -82,7 +82,7 @@ test('panel: the column count follows the cells', () => {
 })
 
 const atContext = (pct: number, alarm = false, bodyColumns = 96) => { const v = viewOf('hydra'); return panelTree(viewOf('hydra', { bodyColumns, stats: { ...v.stats, context: { ...v.stats.context!, pct, alarm } } })) }
-const chipOf = (t: El) => { const c = find(find(t, 'col-context')!, 'compact'); return c ? (c.props!.props as { source: string; alt: string; width: number; height: number; press?: string; hover?: boolean }) : undefined }
+const chipOf = (t: El) => { const c = find(find(t, 'col-context')!, 'compact'); return c ? (c.props!.props as { source: string; alt: string; width: number; height: number; press?: string; hover?: boolean; hoverSource?: string }) : undefined }
 const chipFits = (t: El) => {
   const box = find(t, 'col-context')!, at = find(box, 'compact-at')!.props!.left as number
   return at + Math.ceil(chipOf(t)!.width / 8.5) <= (box.props!.width as number)
@@ -977,6 +977,12 @@ test('panel: the compact chip looks sent after a press, and failed when the comp
   expect(sent.alt).toBe('Compact sent'); expect(done.alt).toBe('Compacted, waiting for the next reading')
   expect(failed.source).toContain(icon('cross', 12, 's-er')); expect(failed.source).toContain('class="needTint"'); expect(failed.source).not.toContain('opacity')
   expect(failed.alt).toBe('Compact failed: nothing to compact. Runs /compact again'); expect(failed.hover).toBe(true)
+  // A reason's own full stop is not doubled.
+  expect(chipAt({ failed: 'The conversation changed. Try again.' }).alt).toBe('Compact failed: The conversation changed. Try again. Runs /compact again')
+  // The hover wash is drawn at the chip's own rect, never over the transparent band.
+  const hover = (c: { hoverSource?: string }) => c.hoverSource ?? ''
+  expect(hover(rest)).toMatch(/<rect x="0" y="0" width="[\d.]+" height="18" rx="6" class="wash"\/><rect x="0" y="0" width="[\d.]+" height="18" rx="6" class="wash"\/>/)
+  expect(hover(failed)).toContain('class="needTint"/><rect x="0" y="0"'); expect(hover(sent)).toBe('')
   expect(chipAt({ failed: 'refused' }).source).toMatch(/<text class="er"[^>]*font-weight="600">compact</)
   // The icon alone takes the same states, in the narrow column and on the line.
   expect(chipAt('sent', false, 30).source).toContain(icon('check', 12, 's-muted'))
