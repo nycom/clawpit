@@ -81,7 +81,7 @@ const contextSplit = (c: Stats['context']) =>
   c && c.msgsPct !== null ? `${pctOf(c.pct)} used: ${c.msgsPct}% messages, ${Math.max(0, Math.round(c.pct) - c.msgsPct)}% system, tools and memory` : ''
 // The 70% band says "filling" as well as turning amber; the alarm has its own words.
 const contextAlt = (stats: Stats) => {
-  const c = stats.context, so = contextText(c, stats.session.turns), split = contextSplit(c)
+  const c = stats.context, so = contextText(c, stats.session.turns, true), split = contextSplit(c)
   return `context: ${c ? pctOf(c.pct) : '—'}${contextTone(stats) === 'warn' ? ', filling' : ''}${so ? `, ${so}` : ''}${split ? `. ${split}` : ''}`
 }
 const contextDial = (v: PanelView, small = false) => {

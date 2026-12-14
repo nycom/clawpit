@@ -1,5 +1,6 @@
 import { test, expect } from 'claude-code/testing'
 import { afterCompaction, contextOf, contextText, pushTurn } from '../hooks/track/context'
+import { textWidth } from '../hooks/text'
 
 const bd = (over: object) => ({ percentage: 58, totalTokens: 580_000, rawMaxTokens: 1_000_000, autoCompactThreshold: 970_000, isAutoCompactEnabled: true, categories: [{ name: 'Messages', tokens: 340_000, kind: 'used' }], ...over })
 test('context: the real token count over the breakdown window, with auto-compact percent and msgs share', () =>
@@ -36,15 +37,25 @@ test('context: the history keeps the last ten turns', () =>
 test('context: the so-what line', () => {
   expect(contextText(null, 0)).toBe('no reading yet')
   expect(contextText({ pct: 58, msgsPct: 34, turnsLeft: null, autoPct: 97, alarm: false }, 2)).toBe('learning your pace')
-  expect(contextText({ pct: 58, msgsPct: 34, turnsLeft: 7, autoPct: 97, alarm: false }, 44)).toBe('~7 turns left · 34% msgs')
-  expect(contextText({ pct: 58, msgsPct: null, turnsLeft: 7, autoPct: 97, alarm: false }, 44)).toBe('~7 turns left')
+  expect(contextText({ pct: 58, msgsPct: 34, turnsLeft: 7, autoPct: 97, alarm: false }, 44)).toBe('~7 left · 34% msgs')
+  expect(contextText({ pct: 58, msgsPct: null, turnsLeft: 7, autoPct: 97, alarm: false }, 44)).toBe('~7 left')
   expect(contextText({ pct: 92, msgsPct: 34, turnsLeft: 1, autoPct: 97, alarm: true }, 44)).toBe('auto-compacts at 97%')
   expect(contextText({ pct: 92, msgsPct: null, turnsLeft: null, autoPct: null, alarm: true }, 44)).toBe('context nearly full')
 })
 test('context: at or past the auto-compact percent the alarm names no percent under the value', () => {
-  expect(contextText({ pct: 97.4, msgsPct: 34, turnsLeft: 0, autoPct: 97, alarm: true }, 44)).toBe('auto-compacts next turn')   // reads 97%
-  expect(contextText({ pct: 98, msgsPct: 34, turnsLeft: 0, autoPct: 97, alarm: true }, 44)).toBe('auto-compacts next turn')
+  expect(contextText({ pct: 97.4, msgsPct: 34, turnsLeft: 0, autoPct: 97, alarm: true }, 44)).toBe('compacts next turn')   // reads 97%
+  expect(contextText({ pct: 98, msgsPct: 34, turnsLeft: 0, autoPct: 97, alarm: true }, 44)).toBe('compacts next turn')
   expect(contextText({ pct: 96.4, msgsPct: 34, turnsLeft: 0, autoPct: 97, alarm: true }, 44)).toBe('auto-compacts at 97%')   // reads 96%
+  // No wider than the clause it replaces, so it never drops where that one fit.
+  expect(textWidth('compacts next turn', 11)).toBeLessThanOrEqual(textWidth('auto-compacts at 97%', 11))
+})
+// The drawn clause is short ("~7 left", no wider than the old "~7 turns"); the alt says it whole (2026-12-14).
+test('context: the turns clause is short on the panel and whole in the alt', () => {
+  const c = { pct: 58, msgsPct: 34, turnsLeft: 7, autoPct: 97, alarm: false }
+  expect(contextText(c, 44, true)).toBe('about 7 turns left · 34% msgs')
+  expect(contextText({ ...c, msgsPct: null }, 44, true)).toBe('about 7 turns left')
+  expect(textWidth('~7 left', 11)).toBeLessThanOrEqual(textWidth('~7 turns', 11))
+  expect(contextText({ ...c, pct: 92, alarm: true }, 44, true)).toBe('auto-compacts at 97%')
 })
 test('context: past three turns with no estimate, only the msgs share, or nothing', () => {
   expect(contextText({ pct: 58, msgsPct: 34, turnsLeft: null, autoPct: 97, alarm: false }, 3)).toBe('34% msgs')
