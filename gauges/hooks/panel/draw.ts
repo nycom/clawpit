@@ -72,6 +72,14 @@ const ACTION: Record<string, string> = { context: 'Runs /context', usage: 'Runs 
 const withAction = (alt: string, press?: string) => (press && ACTION[press] ? `${alt}. ${ACTION[press]}` : alt)
 const contextTone = (stats: Stats) => { const c = stats.context; return !c ? 'accent' : c.alarm ? 'er' : Math.round(c.pct) >= 70 ? 'warn' : 'accent' }   // the shown value
 const pctOf = (n: number) => `${Math.round(n)}%`
+// The dial's grey base arc is the share that is not messages; said in words, as the drawing cannot.
+const contextSplit = (c: Stats['context']) =>
+  c && c.msgsPct !== null ? `${pctOf(c.pct)} used: ${c.msgsPct}% messages, ${Math.max(0, Math.round(c.pct) - c.msgsPct)}% system, tools and memory` : ''
+// The 70% band says "filling" as well as turning amber; the alarm has its own words.
+const contextAlt = (stats: Stats) => {
+  const c = stats.context, so = contextText(c, stats.session.turns), split = contextSplit(c)
+  return `context: ${c ? pctOf(c.pct) : '—'}${contextTone(stats) === 'warn' ? ', filling' : ''}${so ? `, ${so}` : ''}${split ? `. ${split}` : ''}`
+}
 const contextDial = (v: PanelView, small = false) => {
   const c = v.stats.context
   return dial(c?.pct ?? 0, contextTone(v.stats), { small, settle: v.settles.context, now: v.now, base: c && c.msgsPct !== null ? Math.max(0, c.pct - c.msgsPct) : 0 })
@@ -86,8 +94,9 @@ const cellOf = (key: ColumnKey, v: PanelView): Cell | null => {
   const { stats, crew, now } = v, s = stats.session
   switch (key) {
     case 'context': {
-      const c = stats.context
-      return { label: 'context', value: c ? pctOf(c.pct) : '—', valueTone: c?.alarm ? 'er' : 'fg', so: [[contextText(c, s.turns), c?.alarm ? 'er' : 'muted']], art: { body: contextDial(v), w: 34, client: true }, press: 'context', whole: true }
+      const c = stats.context, split = contextSplit(c)
+      return { label: contextTone(stats) === 'warn' ? 'context · filling' : 'context', value: c ? pctOf(c.pct) : '—', valueTone: c?.alarm ? 'er' : 'fg', so: [[contextText(c, s.turns), c?.alarm ? 'er' : 'muted']],
+        art: { body: contextDial(v), w: 34, client: true }, press: 'context', whole: true, alt: contextAlt(stats), ...(split ? { tip: split } : {}) }
     }
     case 'turn': {
       const t = stats.turn
@@ -485,8 +494,8 @@ const oneLineRow = (v: PanelView): El => {
   const { stats, crew } = v, W = v.bodyColumns * LINE_CELL_PX, items: El[] = []
   for (const part of lineParts(stats, crew)) {
     if (part === 'context') {
-      const c = stats.context, value = c ? pctOf(c.pct) : '—', so = contextText(c, stats.session.turns)
-      items.push(lineItem('col-context', contextDial(v, true), 25.5, [[value, c?.alarm ? 'er' : 'fg', 600], [' context', 'muted']], withAction(`context: ${value}${so ? `, ${so}` : ''}`, 'context'), true, { press: 'context' }))
+      const c = stats.context, value = c ? pctOf(c.pct) : '—'
+      items.push(lineItem('col-context', contextDial(v, true), 25.5, [[value, c?.alarm ? 'er' : 'fg', 600], [' context', 'muted']], withAction(contextAlt(stats), 'context'), true, { press: 'context' }))
       // In alarm the line keeps the way out, as the columns do: the compact chip, its icon alone.
       if (c?.alarm) items.push(compactImage(v, true))
     } else if (part === '5h' || part === '7d') {

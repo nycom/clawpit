@@ -920,3 +920,26 @@ test('panel: caught errors are counted in the toggle\'s alt with the first one, 
   const f = viewOf('failed'), folded = { ...f, ui: { ...f.ui, size: 'gauges' as const }, faults: { count: 2, site: 'tick', message: 'x' } }
   expect(propsOf(find(panelTree(folded), 'toggle')!).alt).toBe('Panel: agents folded. Show one line. 2 errors caught, first in tick: x. An agent failed')
 })
+
+// The 70% band is amber and a word (2026-12-14): the label reads "context · filling" and the alts say it. Alarm keeps its own words.
+test('panel: from 70% the context column says "filling" in words, not colour alone', () => {
+  const label = (t: El) => words([...sourceOf(t, 'col-context').matchAll(/<text[^>]*y="11"[^>]*>(.*?)<\/text>/g)][0]![1])
+  const alt = (t: El) => propsOf(imgOf(t, 'col-context')!).alt
+  const calm = atContext(69.4), warm = atContext(69.6), alarm = atContext(92, true)
+  expect(label(calm)).toBe('context'); expect(alt(calm)).not.toContain('filling')
+  expect(label(warm)).toBe('context · filling'); expect(alt(warm)).toMatch(/^context: 70%, filling, /)
+  expect(label(alarm)).toBe('context'); expect(alt(alarm)).not.toContain('filling'); expect(alt(alarm)).toContain('auto-compacts at 97%')
+  const line = (pct: number, alarm = false) => { const v = viewOf('hydra'); return lineView('hydra', { stats: { ...v.stats, context: { ...v.stats.context!, pct, alarm } } }) }
+  expect(alt(line(75))).toMatch(/^context: 75%, filling, /); expect(alt(line(60))).not.toContain('filling'); expect(alt(line(92, true))).not.toContain('filling')
+})
+
+// The grey base arc is the share that is not messages: the alt and a tooltip say so, the drawing is unchanged.
+test('panel: the context column explains its grey arc in its alt and a tooltip', () => {
+  const t = panelTree(viewOf('hydra')), img = propsOf(imgOf(t, 'col-context')!)
+  const split = '58% used: 34% messages, 24% system, tools and memory'
+  expect(img.alt).toBe(`context: 58%, ~7 turns left · 34% msgs. ${split}. Runs /context`)
+  expect(img.source).toContain(`<title>${split}</title>`)
+  expect(propsOf(imgOf(lineView('hydra'), 'col-context')!).alt).toContain(split)
+  const v = viewOf('hydra'), bare = panelTree(viewOf('hydra', { stats: { ...v.stats, context: { ...v.stats.context!, msgsPct: null } } }))
+  expect(propsOf(imgOf(bare, 'col-context')!).alt).not.toContain('messages'); expect(sourceOf(bare, 'col-context')).not.toContain('<title>')
+})
