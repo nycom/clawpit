@@ -7,7 +7,7 @@
 - **Sections:** Needs you, then Failed, then Running, then Ended (folds away). See "Failed state" below. (amended 2026-11-23 by "Background section": Background sits after Running)
 - **Rows:** every row uses the same four columns: crab (38px), title plus role tag and activity, a reading column (time left over step blocks) as wide as the widest reading in view plus 6, 88px at most (replaces the fixed 88px, 2026-11-21; see "Narrow pane"), then a chevron.
 - **Model:** the reading column's third line is the agent's model, muted: "Opus 5.5", or the family word alone where the edge has no room. The word is never cut and sets the edge's floor; a longer name never widens the shared edge. One pane names a model one way: the full name where every row holds it, else the family word on every row of that pane. An alert row's why, a failed helper's reason and an ended row's title may each give at most 5 characters for the full name (updated by the maintainer 2026-12-05). It is read from the id's shape, with no family table, so an unknown id shows trimmed, and an empty one draws nothing. Effort shows in the drawer and the alt only, and only when the run has one. Decided 2026-11-22.
-- **Needs-you row:** 62px tall, so the question wraps to two lines and is never cut off (narrowed 2026-11-21 by "Narrow pane"). It carries a soft red ring pulse.
+- **Needs-you row:** 62px tall, so the question wraps to two lines and is never cut off (narrowed 2026-11-21 by "Narrow pane"). It carries a soft red ring pulse. (amended 2026-12-14: the ring keeps the "Failed chip" idle cap: it beats while a turn runs and for up to 10 minutes idle, then the row stays still, its outline, tint and question kept; a new prompt or turn re-arms it.)
 - **Log drawer:** a click opens it. Entries are newest first and stagger in; a footer shows steps, context, cost, and the usual time.
 - **Helpers:** nested under their parent on a tree line, with a "N helpers" toggle. Where the showCost row allows cost, the toggle also reads what every helper beneath costs, nested ones too ("2 helpers · ≈$0.03", muted), last, after any "needs you" or "failed", so a narrow pane cuts it first, and a parent's drawer adds "with helpers" after its own cost: its cost and its helpers' together. No new atom: the figures come from savvy's per-run costs. Decided 2026-12-05 (roadmap row D50).
 - **Crew bar:** one segment per agent, filled to that agent's progress. Hue = role, red = needs you, green = done.
@@ -31,7 +31,7 @@ Plan writing is deferred: the maintainer asked to do the panel above the prompt 
 
 **Agents section.** Applies to plain subagents and Hydra crews alike.
 - One chip per agent: crab, name, steps and time left. A slow agent shows "slower" in amber.
-- A needs-you or failed chip turns solid red with its question or failure, and pulses (stepped).
+- A needs-you or failed chip turns solid red with its question or failure, and pulses (stepped). (amended 2026-12-14: a needs-you chip pulses under the same 10-minute idle cap as a failed one; see "Failed chip".)
 
 **Hydra plan.** Shown only in Hydra mode.
 - A phase stepper: plan → delegate → review → close.
@@ -44,13 +44,13 @@ Plan writing is deferred: the maintainer asked to do the panel above the prompt 
 3. **One line:** context dial, any hot limit, the plan's mini bar (or session cost), and the agents crab at the far right. (Updated 2026-11-23 by "One line keeps alarm and ahead in words and shape": the compact chip's icon in alarm, an up arrow on a limit ahead of pace.)
 
 **Agents crab costume, in order:**
-1. the agent that needs you (its "?", hopping, red badge);
+1. the agent that needs you (its "?", hopping, red badge); (amended 2026-12-14: it hops under the "Failed chip" idle cap, then keeps its "?" still.)
 2. else a failed agent (dizzy eyes);
 3. else the agent finishing next (walking with its tool).
 
 **Animation:** stepped loops only, plus one-shot needle settles; see `ANIMATION-LIMIT.md`. Still when idle.
 
-**Failed chip (decided 2026-11-21):** pulses on the needs-you beat (1.2s `steps(2)`). It keeps pulsing while a turn runs, then for up to 10 minutes after the session goes idle, then turns solid red and still. A new prompt or turn re-arms it. This is the one exception to "still when idle", and it is time-boxed.
+**Failed chip (decided 2026-11-21):** pulses on the needs-you beat (1.2s `steps(2)`). It keeps pulsing while a turn runs, then for up to 10 minutes after the session goes idle, then turns solid red and still. A new prompt or turn re-arms it. This is the one exception to "still when idle", and it is time-boxed. (amended 2026-12-14: needs you follows the same rule: its chip pulse, the folded crab's hop and the pane's ring run while a turn runs and for up to 10 minutes idle, then turn solid and still, until a new prompt or turn re-arms them. The red, the question and the "?" stay. The walkers stay at 2 while someone needs you.)
 
 ## Filetree: decided 2026-11-21
 

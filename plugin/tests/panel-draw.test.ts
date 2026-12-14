@@ -718,7 +718,8 @@ test('panel: a session need alone draws its red chip, first, pressed to open the
 })
 
 test('panel: folded with only a session need, the agents column reads "Claude" and "needs you", never "0 agents"', () => {
-  const t = panelTree(gauges('sessionNeed')), m = propsOf(find(t, 'mascot')!)
+  // Armed: the idle window after a turn, where the need still beats.
+  const g = gauges('sessionNeed'), t = panelTree(viewOf('sessionNeed', { ui: g.ui, armed: true })), m = propsOf(find(t, 'mascot')!)
   expect(cols(t)).toContain('col-agents')
   expect(allTexts(m.source)).toEqual(['agents', 'Claude', 'needs you']); expect(words(m.source)).not.toContain('0 agents')
   expect(m.alt).toBe('Agents: show them all. Claude needs you')

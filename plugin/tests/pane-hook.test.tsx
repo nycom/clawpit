@@ -253,6 +253,8 @@ test('pane hook: pressing the helpers toggle and the Ended toggle fold and unfol
 test('pane hook: closing the pane clears paneOpen, and the ring leaves the loop count', { plugins: [savvy, person] }, async ($, on) => {
   const w = setup(on)
   await start($)
+  // A turn runs, so the need beats.
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
   await spawn($, 'fix the cache')
   await setRuns($, [run('w1', 'fix the cache', { blocked: 'Keep the old key?' })])
   const ui = await pane($)

@@ -43,7 +43,8 @@ for (const s of ['hydra', 'needsYou', 'failed', 'both', 'sizeGauges', 'sizeLine'
 test('panel: every Svg and Client has a non-empty alt', () => { for (const s of SHOTS) expect(alts(panelTree(viewOf(s))).every(a => a.trim().length > 0)).toBe(true) })
 for (const size of ['full', 'gauges', 'line'] as const)
   test(`panel: sessionNeed, ${size}, loops match the plan and the budget, and every image has an alt`, async ({ page }) => {
-    const f = viewOf('sessionNeed'), v = viewOf('sessionNeed', { ui: { ...f.ui, size } })
+    // Armed: within ten idle minutes of a turn, where a need still beats.
+    const f = viewOf('sessionNeed'), v = viewOf('sessionNeed', { ui: { ...f.ui, size }, armed: true })
     await show(page, panelTree(v), { surface: 'panel', widthCells: 96, theme: 'dark', motion: true })
     const l = await loops(page); expect(l.eased).toBe(0); expect(l.drawings).toBe(panelLoopCount(v)); expect(l.drawings).toBe(1)
     expect(alts(panelTree(v)).every(a => a.trim().length > 0)).toBe(true)
