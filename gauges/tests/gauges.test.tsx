@@ -243,6 +243,7 @@ test('gauges: the compact chip looks sent after a press, failed when the compact
   await $.session.compact({ trigger: 'manual', messages: MSG } as never)
   expect(await chip()).toBe('Compact failed: nothing to compact. Runs /compact again')
   release(); await tick()
+  expect(await chip()).toBe('Compact failed: nothing to compact. Runs /compact again')   // the command returns after its skipped compaction: still failed
   skip = false
   await $.session.compact({ trigger: 'manual', messages: MSG } as never)
   expect(await chip()).toBe('Compacted, waiting for the next reading')

@@ -221,6 +221,23 @@ test('panel hook: a failed or skipped compact shows on the chip until a retry, a
   await ui.unmount()
 })
 
+// In the engine's order the compaction runs inside the held /compact: its skip lands first, then the command returns and
+// the window is read again. The same reading keeps the failure; the reason's own full stop is not doubled.
+test('panel hook: a skip inside the held /compact still reads failed once the command returns', async ($, on) => {
+  const sent = held()
+  setup(on, { usage: { ...USAGE, context: { window: 200_000, percent: 92 } }, run: sent.run })
+  on('session.compact', () => ({ skip: 'The conversation changed. Try again.' }) as never)
+  await start($)
+  const ui = await band($)
+  const alt = async () => (await image(ui, 'compact'))!.alt
+  await pressAt(ui, 'compact'); await settle()
+  expect(await alt()).toBe('Compact sent')
+  await compact($)
+  sent.release(); await settle()
+  expect(await alt()).toBe('Compact failed: The conversation changed. Try again. Runs /compact again')
+  await ui.unmount()
+})
+
 test('panel hook: a compaction shows its own size at once, though the usage still reads the old window', async ($, on) => {
   // The engine installs the compaction after the hooks return, so a read inside the hook still sees 92%.
   const usage = { ...USAGE, context: { window: 200_000, tokens: 184_000, percent: 92 } as Record<string, unknown> }
