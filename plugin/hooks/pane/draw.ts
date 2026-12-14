@@ -3,7 +3,7 @@ import type { BgRow, Crew, CrewAgent, LoopPlan, Offer, Role, SessionStat, Ui } f
 import { image, type El } from '../draw'
 import { CELL_PX, FONT, MONO, MOTION, SIZE, cssOf, svg } from '../tokens'
 import { clip, clockOf, fit as fitText, fmtClock, fmtCost, fmtLeft, minutes, modelLabel, oneLine, textWidth, TIP_MAX, wrap as wrapText, xml } from '../text'
-import { icon, segBar, stepBlocks, stopSquare, type Seg } from '../icons'
+import { icon, PARTS_PAST, runBar, segBar, stepBlocks, stopSquare, type Seg } from '../icons'
 import { crab } from '../crab'
 import { alertsOf, helpersOf } from '../model'
 import { paneLayout, type PaneItem } from './layout'
@@ -169,6 +169,7 @@ const activityRuns = (a: CrewAgent, now: number, full = false): [...Run[], Run] 
   return [...note, ...(verb ? [[`${verb} `, 'fg'] as Run] : []), [target, 'muted']]
 }
 
+const STATE_WORD = { done: 'done', failed: 'failed', need: 'needs you', live: 'in progress', todo: 'not started' } as const
 const head = (crew: Crew, W: number, cost: boolean): El => {
   // An ended run that failed is counted failed with the held ones, never done.
   const title = clean(crew.title, 60), c = { ...crew.counts, need: alertsOf(crew).need, failed: crew.counts.failed + crew.ended.filter(a => a.prop === 'fail').length }
@@ -183,12 +184,14 @@ const head = (crew: Crew, W: number, cost: boolean): El => {
   // The longest run of leading items that fits, at least the first.
   const lead = (items: Run[][]) => { let k = 1; while (k < items.length && fits(items.slice(0, k + 1))) k++; return items.slice(0, k) }
   const counts = join(countItems), tail: Run[] = tailItems.flatMap(it => [[' · ', 'muted'] as Run, ...it])
-  const segs: Seg[] = [
-    ...crew.ended.map((a): Seg => ({ state: a.prop === 'fail' ? 'failed' : 'done', fill: 1 })),
-    // A waiting helper needs you, so it gets a segment next to the top-level ones that do.
-    ...[...crew.agents.filter(a => a.state === 'need'), ...crew.agents.flatMap(helpersOf).filter(h => h.state === 'need'), ...crew.agents.filter(a => a.state !== 'need')]
-      .map((a): Seg => ({ state: a.state === 'need' ? 'need' : a.state === 'failed' ? 'failed' : 'live', role: a.role, fill: Math.max(0.08, a.stepTotal ? a.stepDone / a.stepTotal : 0) })),
-  ]
+  // A waiting helper needs you, so it gets a segment next to the top-level ones that do.
+  const bar = [...crew.ended, ...crew.agents.filter(a => a.state === 'need'), ...crew.agents.flatMap(helpersOf).filter(h => h.state === 'need'), ...crew.agents.filter(a => a.state !== 'need')]
+  const segs = bar.map((a): Seg => (a.state === 'ended' ? { state: a.prop === 'fail' ? 'failed' : 'done', fill: 1 }
+    : { state: a.state === 'need' ? 'need' : a.state === 'failed' ? 'failed' : 'live', role: a.role, fill: Math.max(0.08, a.stepTotal ? a.stepDone / a.stepTotal : 0) }))
+  // Past PARTS_PAST a segment each is a barcode: proportional runs by state, as the plan bar, each agent named in the alt and tooltip.
+  const banded = segs.length > PARTS_PAST, k = (s: Seg['state']) => segs.filter(x => x.state === s).length
+  const list = banded ? clip(bar.map((a, i) => `${clean(a.title, 60)} ${STATE_WORD[segs[i]!.state]}`).join(', '), 4000) : ''
+  const drawn = banded ? `<g><title>${xml(list)}</title>${runBar([['ok', k('done')], ['er', k('failed')], ['er', k('need')], ['accent', k('live')]], W)}</g>` : segBar(segs, W, 'full')
   // A narrow pane puts the cost and the time left on a second line, after any count the first line had no room for. A line
   // that is still too wide drops whole items from its end, the cost before the time left. With nothing for a second line,
   // the counts keep one.
@@ -198,8 +201,8 @@ const head = (crew: Crew, W: number, cost: boolean): El => {
   while (second.length > 1 && !fits(second)) second = second.includes(costItem) ? second.filter(it => it !== costItem) : second.slice(0, -1)
   const sum = runs(0, 52, 12, join(first), W) + (oneRow ? '' : runs(0, 68, 12, join(second), W))
   const h = oneRow ? 60 : 76
-  const body = text(0, 14, 'fg', 13, fit(title, W, 13, 600), { weight: 600 }) + (segs.length ? `<g transform="translate(0 26)">${segBar(segs, W, 'full')}</g>` : '') + sum
-  return image('head', { source: doc(W, h, body), alt: `${title}: ${[...counts, ...tail].map(r => r[0]).join('')}`, width: n(W), height: h }, false)
+  const body = text(0, 14, 'fg', 13, fit(title, W, 13, 600), { weight: 600 }) + (segs.length ? `<g transform="translate(0 26)">${drawn}</g>` : '') + sum
+  return image('head', { source: doc(W, h, body), alt: `${title}: ${[...counts, ...tail].map(r => r[0]).join('')}${list ? `. Agents: ${list}` : ''}`, width: n(W), height: h }, false)
 }
 
 const SECTION: Record<'need' | 'failed' | 'running' | 'background' | 'ended', [label: string, cls: string]> =

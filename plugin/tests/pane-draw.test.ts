@@ -327,6 +327,21 @@ test('pane: a waiting helper\'s segment in the crew bar is er, like a top-level 
   expect(reds(waitingHelper({}, 'Keep the old cache key?', true))).toBe(reds(paneViewOf('hydra')) + 2)
 })
 
+test('pane: past forty agents the crew bar is proportional runs by state, with each agent named in its alt and tooltip', () => {
+  const v = paneViewOf('manyAgents'), many = withAgents(v, a => a.map((x, i) => (i === 0 ? { ...x, state: 'need' as const, question: 'Which one?' } : x)))
+  const bar = (t: El) => src(find(t, 'head')).match(/<rect [^>]*height="8"[^>]*>/g) ?? []
+  const t = paneTree(many), head = find(t, 'head')!
+  // done, failed, needs you, live: four runs, not eighty segments.
+  expect(bar(t).map(r => /class="([^"]+)"/.exec(r)![1])).toEqual(['ok', 'er', 'er', 'accent'])
+  const width = (r: string) => Number(/width="([^"]+)"/.exec(r)![1]), W = 52 * 8.5
+  expect(Math.abs(width(bar(t)[2]!) - W / 80) < 0.01).toBe(true); expect(Math.abs(width(bar(t)[3]!) - (W * 79) / 80) < 0.01).toBe(true)
+  expect(src(head)).toMatch(/<title>worker 1 needs you, worker 2 in progress, /)
+  expect(String(inner(head).alt)).toMatch(/\. Agents: worker 1 needs you, worker 2 in progress, /)
+  // Forty or fewer: a segment each, and no list.
+  const few = paneTree(withAgents(v, a => a.slice(0, 40)))
+  expect(bar(few).length).toBeGreaterThanOrEqual(40); expect(src(find(few, 'head'))).not.toContain('<title>')
+})
+
 test('pane: a folded toggle names the helpers that need you in er', () => {
   const v = { ...waitingHelper(), showCost: false }, kids = (shut: string[]) => find(paneTree({ ...v, ui: { ...v.ui, shut } }), 'kids-rev')!
   expect(words(kids(['rev']))).toBe('2 helpers · 1 needs you'); expect(src(kids(['rev']))).toMatch(/class="er"[^>]*> · 1 needs you</)

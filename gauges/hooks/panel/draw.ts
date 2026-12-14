@@ -1,7 +1,7 @@
 // The panel above the prompt as plain RenderElement data (design §7.3). Pure: no host imports.
 import type { ColumnKey, Crew, CrewAgent, ImageProps, LimitStat, LoopPlan, Plan, Settle, Stats, Ui } from '../../types'
 import { crab } from '../crab'
-import { dial, icon, segBar, toggleIcon } from '../icons'
+import { dial, icon, PARTS_PAST, runBar, segBar, toggleIcon } from '../icons'
 import { CELL_PX, FONT, LINE_CELL_PX, MOTION, SIZE, SURFACE, svg } from '../tokens'
 import { clip, fit as fitText, fmtAge, fmtClock, fmtCost, fmtDuration, fmtLeft, fmtReset, fmtTokens, oneLine, textWidth, xml } from '../text'
 import { alertsOf, helpersOf, sessionFirst } from '../model'
@@ -310,7 +310,7 @@ const spacer: El = { type: 'Box', props: { flexGrow: 1 } }
 
 // ---------- the plan row ----------
 const PHASES = ['plan', 'delegate', 'review', 'close'] as const
-const NAME_MIN_PX = 56, NAME_MAX_TASKS = 8, PARTS_PAST = 40, NEXT_MIN = 8
+const NAME_MIN_PX = 56, NAME_MAX_TASKS = 8, NEXT_MIN = 8
 // The plan bar's segment width and gap, and whether its segments have room to name their tasks.
 const segsOf = (n: number, W: number) => {
   const gap = Math.min(2, W / (n || 1) / 2), sw = (W - gap * (n - 1)) / (n || 1)
@@ -354,8 +354,7 @@ const planBar = (plan: Plan, W: number, grow: boolean): El => {
   const n = plan.tasks.length, count = (s: string) => plan.tasks.filter(t => t.state === s).length
   const list = taskList(plan), alt = `tasks: ${list}`
   if (n > PARTS_PAST) {
-    const live = n - count('done') - count('todo'), ws = [count('done'), live, count('todo')].map(k => (W * k) / n)
-    const body = ['ok', 'accent', 'track'].map((c, i) => `<rect x="${+ws.slice(0, i).reduce((a, b) => a + b, 0).toFixed(2)}" y="0" width="${+(ws[i] ?? 0).toFixed(2)}" height="8" rx="3" class="${c}"/>`).join('')
+    const body = runBar([['ok', count('done')], ['accent', n - count('done') - count('todo')], ['track', count('todo')]], W)
     return image('plan-bar', { source: doc(W, 8, withTip(list, body, Infinity)), alt, width: W, height: 8 }, true)
   }
   const { gap, sw, names } = segsOf(n, W)
