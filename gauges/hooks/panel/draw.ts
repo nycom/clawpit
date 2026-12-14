@@ -542,7 +542,8 @@ const oneLineRow = (v: PanelView): El => {
 // may claim spare cells (a cut so-what and the agents column only give theirs away); `warn`: that so-what is a warning.
 // `floor`: the cells for its label, value and first clause, all a column keeps once its whole so-what cannot fit.
 // `head`: the cells for its label and value alone.
-type Need = { cells: number; floor: number; head: number; claims: boolean; warn: boolean; priority: number }
+// `lends`: the agents column gives the context column's alarm the cells above its head, and nothing to any other claim.
+type Need = { cells: number; floor: number; head: number; claims: boolean; warn: boolean; priority: number; lends?: number }
 const needOf = (c: Cell | null, first: boolean, priority: number): Need => {
   if (!c) return { cells: Infinity, floor: Infinity, head: 0, claims: false, warn: false, priority }
   const x0 = first ? FIRST_X : 12, head = (c.art ? c.art.w + 6 : 0) + widthOf(c.value, 16, 600) + (c.small ? 4 + widthOf(c.small, 12) : 0)
@@ -563,13 +564,14 @@ const agentsNeed = (v: PanelView, priority: number): Need => {
   if (bg) {
     const count = 12 + SIZE.crab.M[0] + 7 + 6 + widthOf(String(activeOf(bg) || bg.failed), 16, 600)
     const px = Math.max(12 + widthOf('background', 11), count, 12 + runsWidth(underSays(bg, v.now)[0] ?? [], 11)) + 4
-    return { cells: Math.ceil(px / CELL_PX), floor: Infinity, head: agentsHead('background', String(activeOf(bg) || bg.failed)), claims: true, warn: false, priority }
+    const head = agentsHead('background', String(activeOf(bg) || bg.failed))
+    return { cells: Math.ceil(px / CELL_PX), floor: Infinity, head, lends: head, claims: true, warn: false, priority }
   }
   const f = faceOf(v.crew), solo = soloOf(v.crew, f)
   // The state line under the name counts too, so a short title never leaves its note to be cut.
   const cells = solo ? Math.ceil(Math.max(12 + SIZE.crab.M[0] + 7 + 6 + widthOf(clean(solo.title, 60), 14, 600), 12 + widthOf(f.say, 11, f.w)) / CELL_PX + 4 / CELL_PX) : Infinity
   const head = agentsHead('agents', solo ? '' : String(v.crew.agents.length), f.alert ? (f.tail ?? '').trim() : '')
-  return { cells, floor: Infinity, head, claims: !!solo, warn: false, priority }
+  return { cells, floor: Infinity, head, lends: head, claims: !!solo, warn: false, priority }
 }
 // An even share each; then the compact chip's cells, taken even when no column has slack; then the warnings, then the
 // other clause columns left to right, each met whole from spare cells and the most slack, or not at all. With no slack
@@ -580,11 +582,15 @@ const shareCells = (needs: Need[], avail: number, ctxMin: number) => {
   // Every index here comes from needs, so w and needs both hold it.
   const wd = (j: number) => w[j]!, nd = (j: number) => needs[j]!
   // A column short of its whole need drops a clause anyway, so all above its floor is slack.
-  const slack = (j: number) => Math.max(0, wd(j) - (wd(j) >= nd(j).cells ? nd(j).cells : nd(j).floor))
+  // `i`: the column that claims; the agents column lends only to the context column's alarm.
+  const slack = (j: number, i: number) => {
+    const d = nd(j)
+    return Math.max(0, wd(j) - (i === 0 && nd(0).warn && d.lends !== undefined ? d.lends : wd(j) >= d.cells ? d.cells : d.floor))
+  }
   const take = (i: number, n: number) => {
     for (; n > 0; n--) {
       const j = spare ? -1 : needs.map((_, j) => j).filter(j => j !== i)
-        .sort((a, b) => slack(b) - slack(a) || wd(b) - wd(a) || +nd(a).warn - +nd(b).warn || nd(a).priority - nd(b).priority)[0]
+        .sort((a, b) => slack(b, i) - slack(a, i) || wd(b) - wd(a) || +nd(a).warn - +nd(b).warn || nd(a).priority - nd(b).priority)[0]
       if (j === undefined) return
       if (j < 0) spare--; else w[j] = wd(j) - 1
       w[i] = wd(i) + 1
@@ -593,7 +599,7 @@ const shareCells = (needs: Need[], avail: number, ctxMin: number) => {
   take(0, ctxMin - wd(0))
   const order = needs.map((_, i) => i).filter(i => nd(i).claims).sort((a, b) => +nd(b).warn - +nd(a).warn || a - b)
   for (const i of order) {
-    const short = nd(i).cells - wd(i), room = spare + needs.reduce((s, _, j) => s + (j === i ? 0 : slack(j)), 0)
+    const short = nd(i).cells - wd(i), room = spare + needs.reduce((s, _, j) => s + (j === i ? 0 : slack(j, i)), 0)
     if (short > 0 && short <= room) take(i, short)
   }
   return w

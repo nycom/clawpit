@@ -947,12 +947,15 @@ test('panel: the context column explains its grey arc in its alt and a tooltip',
 // "needs you": the agents column has a label and count too, so there the chip is its icon alone (2026-12-14).
 test('panel: the whole chip never costs the folded agents column its label, count or alert', () => {
   const v = viewOf('sizeGauges')
-  const at = (bodyColumns: number) => panelTree(viewOf('sizeGauges', { bodyColumns, stats: { ...v.stats, context: { ...v.stats.context!, pct: 60, alarm: false } } }))
-  const texts = (t: El) => [...sourceOf(t, 'col-agents').matchAll(/<text[^>]*>(.*?)<\/text>/g)].map(m => words(m[1] ?? ''))
+  const at = (bodyColumns: number, pct = 60) => panelTree(viewOf('sizeGauges', { bodyColumns, stats: { ...v.stats, context: { ...v.stats.context!, pct, alarm: pct >= 90 } } }))
+  const texts = (t: El, key: string) => [...sourceOf(t, key).matchAll(/<text[^>]*>(.*?)<\/text>/g)].map(m => words(m[1] ?? ''))
   expect(chipOf(at(30))!.width).toBe(24)
-  for (let bodyColumns = 28; bodyColumns <= 60; bodyColumns++) {
-    const t = at(bodyColumns), seen = texts(t)
-    expect([bodyColumns, seen[0], seen.includes('4'), seen.some(x => x.endsWith('needs you'))]).toEqual([bodyColumns, 'agents', true, true])
+  for (let bodyColumns = 28; bodyColumns <= 60; bodyColumns++) for (const pct of [60, 92, 98]) {
+    if (bodyColumns < 29 && pct === 92) continue   // 28 cells hold the agents head or "auto-compacts at 97%", not both
+    const t = at(bodyColumns, pct), seen = texts(t, 'col-agents')
+    expect([bodyColumns, pct, seen[0], seen.includes('4'), seen.some(x => x.endsWith('needs you'))]).toEqual([bodyColumns, pct, 'agents', true, true])
+    // Folded with the chip its icon alone, the agents column lends the alarm the cells above its head: the alarm keeps its words.
+    if (pct >= 90) expect([bodyColumns, pct, texts(t, 'col-context').at(-1)]).toEqual([bodyColumns, pct, pct === 92 ? 'auto-compacts at 97%' : 'compacts next turn'])
   }
 })
 
