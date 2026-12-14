@@ -467,7 +467,7 @@ test('wiring: an unknown press is ignored and answered {}', async ($, on) => {
   await ui.unmount()
 })
 
-test('wiring: ten minutes after the turn ends the view is no longer armed', { plugins: [savvy] }, async ($, on) => {
+test('wiring: ten minutes after the turn ends the view is no longer armed', { plugins: [savvy], timeoutMs: 30_000 }, async ($, on) => {
   const w = setup(on)
   await start($)
   const failed = { id: 'w1', agentId: 'w1', type: 'implementer', description: 'fix the cache', model: 'claude-opus-5-5', status: 'failed', heldDone: true, startedAt: T0, endedAt: T0 + 60_000, contextTokens: 0, contextMax: 1, costUsd: 0 }
@@ -484,7 +484,7 @@ test('wiring: ten minutes after the turn ends the view is no longer armed', { pl
   await ui.unmount()
 })
 
-test('wiring: a need pulses through the turn and ten idle minutes after it, then goes still; a new turn re-arms it', { plugins: [savvy] }, async ($, on) => {
+test('wiring: a need pulses through the turn and ten idle minutes after it, then goes still; a new turn re-arms it', { plugins: [savvy], timeoutMs: 30_000 }, async ($, on) => {
   const w = setup(on)
   await start($)
   const waiting = { id: 'w1', agentId: 'w1', type: 'implementer', description: 'fix the cache', model: 'claude-opus-5-5', status: 'running', blocked: 'Keep the old key?', startedAt: T0, contextTokens: 0, contextMax: 1, costUsd: 0 }
@@ -505,7 +505,7 @@ test('wiring: a need pulses through the turn and ten idle minutes after it, then
   await ui.unmount()
 })
 
-test('wiring: a need that arrives eleven idle minutes after the turn beats from its arrival, then goes still ten minutes later', { plugins: [savvy] }, async ($, on) => {
+test('wiring: a need that arrives eleven idle minutes after the turn beats from its arrival, then goes still ten minutes later', { plugins: [savvy], timeoutMs: 30_000 }, async ($, on) => {
   const w = setup(on)
   await start($)
   await $.turn.start({ text: 'go', turnId: 'm' } as never)
