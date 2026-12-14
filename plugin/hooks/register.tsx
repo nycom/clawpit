@@ -251,8 +251,8 @@ const takeBackground = (rows: BgRow[]) => {
 // engine's answer that the task is already gone, which counts as stopped. On success the row hides here at once: savvy marks a
 // shell, monitor or cron ended only at its own reconcile. A press while its stop runs does nothing.
 // Already gone, in Claude Code 2.1.330's words: TaskStop "No task found with ID: …" (hints may follow) or "Task … is not running
-// (status: completed|failed|killed)", CronDelete "No scheduled job with id '…'".
-const GONE = /^(No (task found|scheduled job) with id\b|Task .+ is not running \(status: (completed|failed|killed)\))/i
+// (status: completed|failed|killed)", CronDelete "No scheduled job with id '…'". The desktop app wraps them in <tool_use_error>.
+const GONE = /^(?:<tool_use_error>)?(No (task found|scheduled job) with id\b|Task .+ is not running \(status: (completed|failed|killed)\))/i
 const stopBackground = async ($: EngineInterface, h: string) => {
   if (mem.stopping.has(h)) return
   mem.stopping.add(h)
