@@ -73,7 +73,7 @@ const savvy = {
       await $.state.set(ref, (e as unknown as { runs: never }).runs)
       return { result: {} } as never
     })
-    on('tool.call', { tool: 'savvy-need' }, async ($, e) => {
+    on('tool.call', { tool: 'savvy-need' as never }, async ($, e) => {
       await $.state.set({ plugin: 'savvy-progress', key: 'need' }, (e as unknown as { need: never }).need)
       return { result: {} } as never
     })
