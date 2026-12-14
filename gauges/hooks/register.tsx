@@ -9,7 +9,7 @@ import { isEdit, linesOf } from './track/activity'
 import { parseTests } from './track/tests'
 import { emptyTurn, onComplete, onCost, onLines, onStart, tokensOf } from './track/turn'
 import { paceOf } from './track/pace'
-import { contextOf, pushTurn, type CtxInput } from './track/context'
+import { contextOf, pushTurn, usedOf, type CtxInput } from './track/context'
 import { codeOf } from './track/code'
 import { faultsOf } from './faults'
 
@@ -30,6 +30,7 @@ let turn = emptyTurn()
 let tests: TestStat | null = null
 let ctx: CtxInput = {}
 let ctxHistory: number[] = []
+let compacted = false                          // a /compact is sent or done and the person has not prompted since: a press sends nothing
 let limits: SessionRateLimit[] = []
 let settles: Record<string, Settle> = {}
 let ticker: Timer | null = null
@@ -41,7 +42,7 @@ let caught = faultsOf('clawpit-gauges')
 const fault = (site: string, err: unknown) => caught.fault(site, err)
 
 const reset = () => {
-  turn = emptyTurn(); tests = null; ctx = {}; ctxHistory = []; limits = []; settles = {}
+  turn = emptyTurn(); tests = null; ctx = {}; ctxHistory = []; compacted = false; limits = []; settles = {}
   ticker?.cancel(); ticker = null; period = 0
 }
 
@@ -51,8 +52,8 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '')
 const statsOf = (now: number, code: Stats['code']): Stats =>
   ({ context: contextOf(ctx, ctxHistory), limits: paceOf(limits, now), turn: turn.turn, tests, session: turn.session, code })
 
-const takeUsage = (u: { context: { percent?: number; breakdown?: CtxInput['breakdown'] }; rateLimits: SessionRateLimit[]; cost?: { usd: number } }) => {
-  ctx = { percent: u.context.percent, breakdown: u.context.breakdown }
+const takeUsage = (u: { context: CtxInput; rateLimits: SessionRateLimit[]; cost?: { usd: number } }) => {
+  ctx = { percent: u.context.percent, tokens: u.context.tokens, breakdown: u.context.breakdown }
   limits = u.rateLimits
   turn = onCost(turn, usdOf(u))
 }
@@ -62,6 +63,7 @@ const takeUsage = (u: { context: { percent?: number; breakdown?: CtxInput['break
 const DRAWN: readonly string[] = ['context', 'rateLimits', 'cost']
 
 const writeStats = async ($: EngineInterface) => { const v = statsOf(await $.clock.now(), null); await update($, stats, () => v) }
+const measure = async ($: EngineInterface) => { await boot($); takeUsage(await $.session.usage({ breakdown: 'summary' })); await writeStats($); await retick($) }
 
 // 1 Hz while a main turn runs; once a minute while a tests reading or a limit is shown (their ages, paces and reset
 // times move); otherwise none, so nothing runs while idle.
@@ -172,7 +174,8 @@ export const register: Register = (on, options) => {
       if (e.agentId === undefined) {
         let usd = turn.session.costUsd
         try { usd = usdOf(await $.session.usage()) } catch (err) { fault('turn.complete: usage', err) }
-        if (ctx.breakdown) ctxHistory = pushTurn(ctxHistory, ctx.breakdown.totalTokens)
+        const used = usedOf(ctx)
+        if (ctx.breakdown && used !== undefined) ctxHistory = pushTurn(ctxHistory, used)
         turn = onComplete(turn, { isMain: true, durationMs: e.durationMs, tokens }, at, usd)
         await writeStats($)
         await retick($)
@@ -184,8 +187,23 @@ export const register: Register = (on, options) => {
   on('session.measure', async ($, e, next) => {
     const out = await next(e)
     if (e.changed && !e.changed.some(k => DRAWN.includes(k))) return out
-    try { await boot($); takeUsage(await $.session.usage({ breakdown: 'summary' })); await writeStats($); await retick($) } catch (err) { fault('session.measure', err) }
+    try { await measure($) } catch (err) { fault('session.measure', err) }
     return out
+  })
+
+  // A compaction empties the window, and no measure need follow before the next response: read it now.
+  on('session.compact', async ($, e, next) => {
+    const out = await next(e)
+    if (e.agentId !== undefined || e.trigger === 'precompute') return out
+    compacted = out.messages !== undefined
+    try { await measure($) } catch (err) { fault('session.compact', err) }
+    return out
+  })
+
+  // The person's own prompt, typed or from the phone, makes the compact chip send again.
+  on('prompt.submit', (_$, e, next) => {
+    if (e.origin.kind === 'composer' || e.origin.kind === 'bridge') compacted = false
+    return next(e)
   })
 
   // Desktop only, as clawpit's panel; a survey holds the band.
@@ -205,7 +223,8 @@ export const register: Register = (on, options) => {
       const press = (e.data as { press?: unknown } | null)?.press
       if (press === 'size') await $.store.set('size', (await update($, ui, u => ({ ...u, size: nextSize(u.size) }))).size)
       // Queued until the session is idle, so not awaited: the press answers at once, one command per press.
-      else if (press === 'usage' || press === 'context' || press === 'compact') void $.command.run({ command: press }).catch(err => fault('press: command', err))
+      else if (press === 'compact') { if (!compacted) { compacted = true; void $.command.run({ command: press }).catch(err => { compacted = false; fault('press: command', err) }) } }
+      else if (press === 'usage' || press === 'context') void $.command.run({ command: press }).catch(err => fault('press: command', err))
     } catch (err) { fault('press', err) }
     return {}
   })

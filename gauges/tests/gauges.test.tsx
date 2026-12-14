@@ -187,6 +187,27 @@ const DONE = (turnId: string, o: Record<string, unknown> = {}) => ({ reason: 'an
 const FRESH = { lastTurnUsd: null, turns: 0, tokens: 0, agentMs: 0 }
 const QUIET = { ...USAGE, rateLimits: [] }
 
+const MSG = [{ role: 'user', text: 'summary', toolUses: [] }]
+test('gauges: the compact chip sends once until the person prompts again; a compaction rereads the context', async ($, on) => {
+  const w = setup(on, { usage: { ...USAGE, context: { window: 200_000, tokens: 180_000, percent: 90 } } })
+  on('session.compact', () => ({ messages: MSG }) as never)
+  on('prompt.submit', (_$, e) => ({ text: e.text }))
+  await start($)
+  const ui = await band($)
+  const alt = async () => imageOf((await all(ui)).find(n => n.type === 'Box' && n.key === 'col-context')!.children[0] as Node)!.alt
+  await pressAt(ui, 'compact'); await pressAt(ui, 'compact')
+  expect(w.commands).toEqual(['compact'])
+  w.setUsage({ ...USAGE, context: { window: 200_000, breakdown: { percentage: 8, totalTokens: 16_000, rawMaxTokens: 200_000, isAutoCompactEnabled: false, categories: [] } } })
+  await $.session.compact({ trigger: 'manual', messages: MSG } as never)
+  expect(await alt()).toMatch(/\b8%/)
+  await $.prompt.submit({ text: 'go', wait: false, origin: { kind: 'composer' } } as never)
+  w.setUsage({ ...USAGE, context: { window: 200_000, tokens: 150_000, percent: 75 } })
+  await $.session.measure({ changed: ['context'] } as never)
+  await pressAt(ui, 'compact')
+  expect(w.commands).toEqual(['compact', 'compact'])
+  await ui.unmount()
+})
+
 test('gauges: a /clear or a /resume starts the readings over; a compaction, a start-up and a branch keep them', async ($, on) => {
   const w = setup(on, { usage: QUIET })
   on('classic.SessionStart', () => ({}))
