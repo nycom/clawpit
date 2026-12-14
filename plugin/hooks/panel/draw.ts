@@ -541,6 +541,9 @@ const needOf = (c: Cell | null, first: boolean, priority: number): Need => {
   const floor = c.whole ? cellsFor([...c.so.slice(0, -1), [s.split(' · ')[0] ?? '', p, wt]]) : cells
   return { cells, floor, head: cellsFor([]), claims: !!c.whole, warn: c.so.some(([, p]) => p === 'warn' || p === 'er'), priority }
 }
+// The agents column's head: its label, the crab with its count, and an alert's state whole. The compact chip never takes these.
+const agentsHead = (label: string, count: string, state = '') =>
+  Math.ceil((12 + 4 + Math.max(widthOf(label, 11), SIZE.crab.M[0] + 7 + 6 + widthOf(count, 16, 600), widthOf(state, 11, 600))) / CELL_PX)
 // A lone agent's column claims the cells for its whole name and, short of them, keeps its even share; more agents
 // take an even share and claim nothing.
 const agentsNeed = (v: PanelView, priority: number): Need => {
@@ -550,12 +553,13 @@ const agentsNeed = (v: PanelView, priority: number): Need => {
   if (bg) {
     const count = 12 + SIZE.crab.M[0] + 7 + 6 + widthOf(String(activeOf(bg) || bg.failed), 16, 600)
     const px = Math.max(12 + widthOf('background', 11), count, 12 + runsWidth(underSays(bg, v.now)[0] ?? [], 11)) + 4
-    return { cells: Math.ceil(px / CELL_PX), floor: Infinity, head: 0, claims: true, warn: false, priority }
+    return { cells: Math.ceil(px / CELL_PX), floor: Infinity, head: agentsHead('background', String(activeOf(bg) || bg.failed)), claims: true, warn: false, priority }
   }
   const f = faceOf(v.crew), solo = soloOf(v.crew, f)
   // The state line under the name counts too, so a short title never leaves its note to be cut.
   const cells = solo ? Math.ceil(Math.max(12 + SIZE.crab.M[0] + 7 + 6 + widthOf(clean(solo.title, 60), 14, 600), 12 + widthOf(f.say, 11, f.w)) / CELL_PX + 4 / CELL_PX) : Infinity
-  return { cells, floor: Infinity, head: 0, claims: !!solo, warn: false, priority }
+  const head = agentsHead('agents', solo ? '' : String(v.crew.agents.length), f.alert ? (f.tail ?? '').trim() : '')
+  return { cells, floor: Infinity, head, claims: !!solo, warn: false, priority }
 }
 // An even share each; then the compact chip's cells, taken even when no column has slack; then the warnings, then the
 // other clause columns left to right, each met whole from spare cells and the most slack, or not at all. With no slack

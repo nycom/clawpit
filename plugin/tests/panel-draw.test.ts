@@ -943,3 +943,16 @@ test('panel: the context column explains its grey arc in its alt and a tooltip',
   const v = viewOf('hydra'), bare = panelTree(viewOf('hydra', { stats: { ...v.stats, context: { ...v.stats.context!, msgsPct: null } } }))
   expect(propsOf(imgOf(bare, 'col-context')!).alt).not.toContain('messages'); expect(sourceOf(bare, 'col-context')).not.toContain('<title>')
 })
+
+// Folded at 28 to 31 cells the whole chip took the agents column down to 4 to 7 cells, cutting its label and its
+// "needs you": the agents column has a label and count too, so there the chip is its icon alone (2026-12-14).
+test('panel: the whole chip never costs the folded agents column its label, count or alert', () => {
+  const v = viewOf('sizeGauges')
+  const at = (bodyColumns: number) => panelTree(viewOf('sizeGauges', { bodyColumns, stats: { ...v.stats, context: { ...v.stats.context!, pct: 60, alarm: false } } }))
+  const texts = (t: El) => [...sourceOf(t, 'col-agents').matchAll(/<text[^>]*>(.*?)<\/text>/g)].map(m => words(m[1]))
+  expect(chipOf(at(30))!.width).toBe(20)
+  for (let bodyColumns = 28; bodyColumns <= 60; bodyColumns++) {
+    const t = at(bodyColumns), seen = texts(t)
+    expect([bodyColumns, seen[0], seen.includes('4'), seen.some(x => x.endsWith('needs you'))]).toEqual([bodyColumns, 'agents', true, true])
+  }
+})
