@@ -128,7 +128,8 @@ const held = () => {
   const sent = { release: () => {}, run: (command: string) => (command === 'compact' ? new Promise<void>(r => { sent.release = r }) : undefined) }
   return sent
 }
-const settle = () => new Promise(r => setTimeout(r, 0))
+// The test types carry no timers; the runner has them. A macrotask lets a queued command run.
+const settle = () => new Promise(r => (globalThis as unknown as { setTimeout: (f: (v?: unknown) => void, ms: number) => void }).setTimeout(r, 0))
 
 test('panel hook: in alarm the compact chip sends /compact once while it waits; the context column still runs /context', async ($, on) => {
   const sent = held()
@@ -150,7 +151,7 @@ test('panel hook: in alarm the compact chip sends /compact once while it waits; 
 test('panel hook: a compact that fails or is skipped leaves the chip pressable', async ($, on) => {
   let fail = true, skip = true
   const w = setup(on, { usage: { ...USAGE, context: { window: 200_000, percent: 92 } }, run: () => { if (fail) throw new Error('refused') } })
-  on('session.compact', () => (skip ? { skip: 'nothing to compact' } : { messages: MSG }))
+  on('session.compact', () => (skip ? { skip: 'nothing to compact' } : { messages: MSG }) as never)
   await start($)
   const ui = await band($)
   await pressAt(ui, 'compact')
