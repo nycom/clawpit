@@ -4,8 +4,9 @@ on:
   push:
     branches: [main]
 jobs:
+  # Linux, not macOS: hosted macOS runners often go unclaimed and the job is cancelled at 15 minutes without a step run.
   checks:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
@@ -14,7 +15,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - run: npx playwright install chromium
+      - run: npx playwright install --with-deps chromium
       - run: npm run test:scripts
       # Pinned: the plugin API changes between releases. Bump it on purpose, and rewrite both type-error lists with it
       # (bash scripts/type-baseline.sh write plugin, then gauges): their messages quote the engine's types.
@@ -33,7 +34,7 @@ jobs:
   # for releases and betas; bump this pin on purpose.
   newest:
     name: checks (Claude Code 2.1.336)
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: npm install -g @anthropic-ai/claude-code@2.1.336
