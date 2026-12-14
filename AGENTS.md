@@ -48,7 +48,7 @@ Set `CHROME=<path>` if Chrome is not in the default macOS location.
 The decisions are in [`docs/decisions/`](docs/decisions/). Ask before bending one.
 - Fixed app colours from the token table in [`ALIGNMENT.md`](docs/decisions/ALIGNMENT.md), never the active skin ([`LOCKED.md`](docs/decisions/LOCKED.md), "Colours").
 - Colour is never the only signal: pair it with a word, an icon or a shape.
-- Nothing loops while idle. The one exception: a failed chip pulses for up to 10 minutes of idle, then goes still ([`LOCKED.md`](docs/decisions/LOCKED.md), "Failed chip").
+- Nothing loops while idle. The one exception: a failed or needs-you alert pulses for up to 10 minutes of idle, then goes still ([`LOCKED.md`](docs/decisions/LOCKED.md), "Failed chip"; needs you since 2026-12-14).
 - Stepped loops only, 0 eased loops ([`ANIMATION-LIMIT.md`](docs/decisions/ANIMATION-LIMIT.md)).
 - Walkers: 3, or 2 while someone needs you.
 - Reduced motion turns every animation and transition off.
