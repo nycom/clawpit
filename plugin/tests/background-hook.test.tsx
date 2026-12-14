@@ -47,6 +47,13 @@ const pane = ($: $T) => $.ui.mount({ plugin: 'clawpit', surface: 'desktop', comp
 type Pane = Awaited<ReturnType<typeof pane>>
 const alts = async (ui: Pane) => ((await ui.findAll({})) as unknown as Node[])
   .flatMap(n => (n.type === 'Svg' ? [String(n.props.alt)] : n.type === 'Client' ? [String((n.props.props as { alt?: unknown } | undefined)?.alt)] : []))
+// Polls until `ok` holds, so a test waits on what the pane did rather than on a fixed delay a slow runner can outlast.
+const until = async (ok: () => boolean | Promise<boolean>, ms = 2000) => {
+  for (const end = Date.now() + ms; !(await ok());) {
+    if (Date.now() > end) throw new Error('until: timed out')
+    await new Promise(r => setTimeout(r, 5))
+  }
+}
 const stop = (ui: Pane, id: string) => ui.pointer({ type: 'down', x: 0, y: 0, button: 'left', in: `stop-${bgHash(id)}` })
 const prompt = ($: $T, kind: string) => $.prompt.submit({ text: 'go', wait: false, origin: { kind } } as never)
 // A running row's alt ends with its start as a clock time, in the machine's zone and 12/24 h: matched by shape.
@@ -227,14 +234,15 @@ test('background hook: a second press while a Stop is in flight calls the tool o
   await setBg($, [task('b1', 'shell', 'npm run dev', 'running')])
   const ui = await pane($)
   const first = stop(ui, 'b1'), second = stop(ui, 'b1')
-  await new Promise(r => setTimeout(r, 20))
+  await until(() => w.calls.length === 1)
   release()
   await Promise.all([first, second])
   expect(w.calls.length).toBe(1)
-  // The guard clears once the call ends: a later press reaches the tool again.
+  // The guard clears once the call ends: a later press reaches the tool again, once the pane draws the row back.
   await setBg($, [task('b1', 'shell', 'npm run dev', 'running', { startedAt: T0 + 1 })])
+  await until(async () => (await alts(ui)).some(a => a.startsWith('npm run dev')))
   const third = stop(ui, 'b1')
-  await new Promise(r => setTimeout(r, 20))
+  await until(() => w.calls.length === 2)
   release()
   await third
   expect(w.calls.length).toBe(2)
