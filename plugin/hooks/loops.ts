@@ -1,16 +1,24 @@
 import type { Crew, CrewAgent, LoopPlan, Mascot, Ui } from '../types'
 import { alertsOf, helpersOf, sessionFirst } from './model'
+import { IDLE_ARM_MS } from './track/turn'
 
 export const BUDGET = { walkers: 3, walkersOnBeat: 2, max: 12 }
 
 const newestFirst = (a: CrewAgent, b: CrewAgent) => b.startedAt - a.startedAt
 const waited = (a: CrewAgent) => a.waitingSince ?? a.startedAt
 
-// With the `animations` setting off nothing loops, as with an idle crew.
-export const pickLoops = (crew: Crew, ui: Ui, busy: boolean, armed: boolean, animations = true): LoopPlan => {
+// The newest need's start: the session's, an agent's or a helper's; -Infinity with none.
+const newestNeed = (crew: Crew) => Math.max(crew.sessionNeed?.since ?? -Infinity,
+  ...[...crew.agents, ...crew.agents.flatMap(helpersOf)].filter(a => a.state === 'need').map(a => a.waitingSince ?? a.startedAt))
+
+// A need's beat window: the turn's (`armed`), or ten minutes from the newest need, whichever ends later.
+export const needArmed = (crew: Crew, now: number, armed: boolean): boolean => armed || now - newestNeed(crew) < IDLE_ARM_MS
+
+// With the `animations` setting off nothing loops, as with an idle crew. `needArm` is needArmed's answer; a failure keeps `armed`.
+export const pickLoops = (crew: Crew, ui: Ui, busy: boolean, armed: boolean, animations = true, needArm = armed): LoopPlan => {
   const { running } = crew.counts, { need, failed } = alertsOf(crew)
-  // A need beats as a failure does: while a turn runs and for the armed idle window after it, then it goes still.
-  const live = busy || armed, needBeat = need > 0 && live
+  // A need beats while a turn runs and for its armed window, then it goes still.
+  const needBeat = need > 0 && (busy || needArm)
   // At full size only what gets an alert chip beats: a failed helper has none, so it neither pulses nor cuts the walkers.
   const beat = needBeat || (ui.size === 'full' ? crew.counts.failed > 0 : failed > 0) && armed
   if (!animations || (!(busy || running > 0) && !beat)) return { walkers: [], chipPulse: false, ring: null, mascot: 'still', count: 0 }

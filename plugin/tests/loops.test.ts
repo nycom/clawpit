@@ -1,5 +1,6 @@
 import { test, expect } from 'claude-code/testing'
-import { BUDGET, pickLoops } from '../hooks/loops'
+import { BUDGET, needArmed, pickLoops } from '../hooks/loops'
+import { IDLE_ARM_MS } from '../hooks/track/turn'
 import type { Crew, CrewAgent, CrewState, Ui } from '../types'
 
 let n = 0
@@ -149,6 +150,24 @@ test('loops: a need beats while a turn runs and for the armed idle window, then 
     const p = pickLoops(live, ui(size, true), false, false)
     expect([p.chipPulse, p.ring, p.mascot === 'hop', p.walkers.length]).toEqual([false, null, false, BUDGET.walkersOnBeat])
   }
+})
+
+test('loops: a need arms from the turn\'s end or from when it appeared, whichever is later', () => {
+  const M = IDLE_ARM_MS, T = 1_000_000
+  // The turn's window still runs: armed whatever the need.
+  expect(needArmed(crewOf(), T, true)).toBe(true)
+  // No need, past the window: not armed.
+  expect(needArmed(crewOf(), T, false)).toBe(false)
+  // A session need that appeared 11 minutes after the turn ended arms for ten minutes from its appearance.
+  const late = { ...crewOf(), sessionNeed: { question: 'q', since: T } }
+  expect([needArmed(late, T, false), needArmed(late, T + M - 1, false), needArmed(late, T + M, false)]).toEqual([true, true, false])
+  // An agent's need, a helper's need: the newest arms.
+  const old = agent('need', { waitingSince: T - M }), fresh = agent('running', { helpers: [agent('need', { waitingSince: T })] })
+  expect(needArmed(crewOf(old), T, false)).toBe(false)
+  expect([needArmed(crewOf(old, fresh), T + M - 1, false), needArmed(crewOf(old, fresh), T + M, false)]).toEqual([true, false])
+  // Armed by its need, it beats with the turn's window gone; a failure beside it does not.
+  const p = pickLoops({ ...crewOf(agent('failed')), sessionNeed: { question: 'q', since: T } }, ui('gauges', true), false, false, true, needArmed(late, T, false))
+  expect([p.mascot, p.ring]).toEqual(['hop', 'session'])
 })
 
 test('loops: a session need and an agent that waited just as long: the tie goes to the session', () => {

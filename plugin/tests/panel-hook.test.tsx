@@ -73,6 +73,10 @@ const savvy = {
       await $.state.set(ref, (e as unknown as { runs: never }).runs)
       return { result: {} } as never
     })
+    on('tool.call', { tool: 'savvy-need' }, async ($, e) => {
+      await $.state.set({ plugin: 'savvy-progress', key: 'need' }, (e as unknown as { need: never }).need)
+      return { result: {} } as never
+    })
     on('tool.call', { tool: 'savvy-flow' }, async ($, e) => {
       await $.state.set({ plugin: 'savvy-progress', key: 'flow' }, (e as unknown as { flow: never }).flow)
       return { result: {} } as never
@@ -429,6 +433,26 @@ test('wiring: a need pulses through the turn and ten idle minutes after it, then
   expect((await image(ui, 'chips-alert'))!.source).toContain('class="red"')
   await $.turn.start({ text: 'go', turnId: 'n' } as never)
   expect(await pulsing()).toBe(true)
+  await ui.unmount()
+})
+
+test('wiring: a need that arrives eleven idle minutes after the turn beats from its arrival, then goes still ten minutes later', { plugins: [savvy] }, async ($, on) => {
+  const w = setup(on)
+  await start($)
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  await $.turn.complete({ reason: 'answer', answer: '', durationMs: 1_000, isAborted: false, turnId: 'm' } as never)
+  const ui = await band($)
+  await w.clock.advance(11 * 60_000)
+  // It appeared half a minute before savvy wrote it, so its window ends between two minute ticks.
+  await $.tool.call({ tool: 'savvy-need', need: { text: 'Which branch?', since: T0 + 11 * 60_000 - 30_000 } } as never)
+  const pulsing = async () => (await image(ui, 'chips-alert'))!.source.includes('class="s-halo35 pulse"')
+  expect(await pulsing()).toBe(true)
+  await w.clock.advance(569_000)
+  expect(await pulsing()).toBe(true)
+  // The redraw at the need's own expiry draws it still, red with its question, before the minute tick comes round.
+  await w.clock.advance(1_000)
+  expect(await pulsing()).toBe(false)
+  expect((await image(ui, 'chips-alert'))!.source).toContain('class="red"')
   await ui.unmount()
 })
 

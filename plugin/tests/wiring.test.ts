@@ -757,28 +757,28 @@ test('wiring: savvy agents that are not a list read as none at boot, and the tic
   expect(w.mine('tick').length).toBe(idle)
 })
 
-// A reset replaces every per-conversation field and cancels both timers: each field gets a value of its own that fresh()
+// A reset replaces every per-conversation field and cancels every timer: each field gets a value of its own that fresh()
 // never gives, and none may outlive the reset, or it leaks one conversation into the next. Called directly, so boot,
 // which rewrites some fields at once, cannot hide a leak.
 const markAll = () => {
   const marks = new Map<string, unknown>(), cancelled: string[] = []
   for (const key of Object.keys(fresh())) {
-    const mark = key === 'ticker' || key === 'wake' ? { cancel: () => { cancelled.push(key) } } : { left: key }
+    const mark = ['ticker', 'wake', 'needWake'].includes(key) ? { cancel: () => { cancelled.push(key) } } : { left: key }
     marks.set(key, mark)
     Object.assign(memory(), { [key]: mark })
   }
   return { marks, cancelled }
 }
-test('wiring: a reset replaces every per-conversation field and cancels both timers', () => {
+test('wiring: a reset replaces every per-conversation field and cancels every timer', () => {
   const was = memory(), { marks, cancelled } = markAll()
   reset()
   expect(memory()).not.toBe(was)
   expect(Object.keys(memory())).toEqual(Object.keys(fresh()))
   expect(Object.entries(memory()).filter(([k, v]) => v === marks.get(k)).map(([k]) => k)).toEqual([])
-  expect(cancelled.sort()).toEqual(['ticker', 'wake'])
+  expect(cancelled.sort()).toEqual(['needWake', 'ticker', 'wake'])
 })
 
-// Each conversation start runs that reset: the object is replaced and both timers cancelled.
+// Each conversation start runs that reset: the object is replaced and every timer cancelled.
 const resets: [string, ($: $T) => Promise<unknown>][] = [
   ['session.start', $ => start($)],
   ['/clear', $ => $.classic.SessionStart({ source: 'clear' } as never)],
@@ -801,5 +801,5 @@ for (const [name, fire] of resets)
     const was = memory(), { cancelled } = markAll()
     await fire($)
     expect(memory()).not.toBe(was)
-    expect(cancelled.sort()).toEqual(['ticker', 'wake'])
+    expect(cancelled.sort()).toEqual(['needWake', 'ticker', 'wake'])
   })
