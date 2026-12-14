@@ -3,7 +3,7 @@ import type { EngineInterface, Register, RenderElement, RenderInput, SessionRate
 import type { Settle, Stats, TestStat, Ui } from '../types'
 import { EMPTY_CREW, STILL } from './model'
 import { moving, nextSize, parseSize, settle } from './panel/fold'
-import { panelTree, type PanelView } from './panel/draw'
+import { compactState, panelTree, type PanelView } from './panel/draw'
 import type { El } from './draw'
 import { isEdit, linesOf } from './track/activity'
 import { parseTests } from './track/tests'
@@ -32,6 +32,7 @@ let ctx: CtxInput = {}
 let ctxHistory: number[] = []
 let compactSent = false                        // the chip's /compact waits to run: a press sends nothing
 let compacted = false                          // a compaction stands, and no real count or own prompt since: a press sends nothing
+let compactFailed: string | null = null        // why the chip's last /compact failed or was skipped, until a retry, a changed reading or a compaction
 let limits: SessionRateLimit[] = []
 let settles: Record<string, Settle> = {}
 let ticker: Timer | null = null
@@ -43,10 +44,11 @@ let caught = faultsOf('clawpit-gauges')
 const fault = (site: string, err: unknown) => caught.fault(site, err)
 
 const reset = () => {
-  turn = emptyTurn(); tests = null; ctx = {}; ctxHistory = []; compactSent = false; compacted = false; limits = []; settles = {}
+  turn = emptyTurn(); tests = null; ctx = {}; ctxHistory = []; compactSent = false; compacted = false; compactFailed = null; limits = []; settles = {}
   ticker?.cancel(); ticker = null; period = 0
 }
 
+const reasonOf = (err: unknown) => (err instanceof Error ? err.message : String(err)) || 'no reason given'
 const usdOf = (u: { cost?: { usd: number } }) => u.cost?.usd ?? null
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 
@@ -54,7 +56,10 @@ const statsOf = (now: number, code: Stats['code']): Stats =>
   ({ context: contextOf(ctx, ctxHistory), limits: paceOf(limits, now), turn: turn.turn, tests, session: turn.session, code })
 
 const takeUsage = (u: { context: CtxInput; rateLimits: SessionRateLimit[]; cost?: { usd: number } }) => {
+  const was = ctx
   ctx = { percent: u.context.percent, tokens: u.context.tokens, window: u.context.window, breakdown: u.context.breakdown }
+  // A failed compact shows until the reading changes.
+  if (ctx.percent !== was.percent || usedOf(ctx) !== usedOf(was)) compactFailed = null
   // A real count comes only from a response after the compaction: the window has refilled.
   if (u.context.tokens !== undefined) compacted = false
   limits = u.rateLimits
@@ -202,15 +207,19 @@ export const register: Register = (on, options) => {
     if (e.agentId !== undefined || e.trigger === 'precompute') return out
     compactSent = false
     compacted = out.messages !== undefined
+    // A /compact that was skipped or refused shows on the chip; one that stands clears it.
+    const skipped = (out as { skip?: unknown }).skip
+    if (compacted) compactFailed = null
+    else if (e.trigger === 'manual' && skipped !== undefined) compactFailed = String(skipped) || 'skipped'
     const after = out.messages ? out.tokensAfter : undefined
-    if (after === undefined) return out
+    if (after === undefined) { await writeTick($); return out }
     try { await boot($); ctx = afterCompaction(ctx, after); await writeStats($); await retick($) } catch (err) { fault('session.compact', err) }
     return out
   })
 
   // The person's own prompt, typed or from the phone, makes the compact chip send again.
-  on('prompt.submit', (_$, e, next) => {
-    if (e.origin.kind === 'composer' || e.origin.kind === 'bridge') compacted = false
+  on('prompt.submit', async ($, e, next) => {
+    if ((e.origin.kind === 'composer' || e.origin.kind === 'bridge') && compacted) { compacted = false; await writeTick($) }
     return next(e)
   })
 
@@ -235,9 +244,12 @@ export const register: Register = (on, options) => {
       else if (press === 'compact') {
         if (!compactSent && !compacted) {
           compactSent = true
+          compactFailed = null
           void $.command.run({ command: press })
-            .then(() => { compactSent = false; return measure($) }, err => { compactSent = false; fault('press: command', err) })
+            .then(() => { compactSent = false; return measure($) },
+              err => { compactSent = false; compactFailed = reasonOf(err); fault('press: command', err); return writeTick($) })
             .catch(err => fault('press: compact reread', err))
+          await writeTick($)   // the chip looks sent
         }
       }
       else if (press === 'usage' || press === 'context') void $.command.run({ command: press }).catch(err => fault('press: command', err))
@@ -255,5 +267,6 @@ export const view = async ($: EngineInterface, bodyColumns: number): Promise<Pan
   if (s.context) settles.context = settle(settles.context, s.context.pct, now)
   for (const l of s.limits) { const k = l.kind === 'five_hour' ? '5h' : '7d'; settles[k] = settle(settles[k], l.pct, now) }
   return { stats: s, crew: EMPTY_CREW, ui: u, loops: STILL, busy: turn.turn !== null, armed: false, bodyColumns, now,
-    settles: animations ? moving(settles, now) : {}, still: !animations, alone: true, ...(caught.summary() ? { faults: caught.summary()! } : {}) }
+    settles: animations ? moving(settles, now) : {}, still: !animations, alone: true, ...(caught.summary() ? { faults: caught.summary()! } : {}),
+    ...compactState(compactSent, compactFailed, compacted) }
 }

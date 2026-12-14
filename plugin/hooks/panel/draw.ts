@@ -16,7 +16,11 @@ export { image, type El }
 export type PanelView = { stats: Stats; crew: Crew; ui: Ui; loops: LoopPlan; busy: boolean; armed: boolean; bodyColumns: number; now: number; settles: Record<string, Settle>; still?: boolean
   planGrow?: boolean    // the plan bar's fills grow: only while the plan is new
   alone?: true          // drawn by the gauges plugin, which has no Agents pane: the session column presses nothing
-  faults?: { count: number; site: string; message: string } }   // errors the hooks caught since the plugin loaded, and the first: in the toggle's alt, before any alert
+  faults?: { count: number; site: string; message: string }   // errors the hooks caught since the plugin loaded, and the first: in the toggle's alt, before any alert
+  compact?: 'sent' | 'compacted' | { failed: string } }         // the chip's /compact: queued or running, a compaction that stands, or why it failed
+// The chip's state from a plugin's memory: sent first (a press clears a failure), then a failure, then a compaction that stands.
+export const compactState = (sent: boolean, failed: string | null, compacted: boolean): Pick<PanelView, 'compact'> =>
+  sent ? { compact: 'sent' } : failed !== null ? { compact: { failed } } : compacted ? { compact: 'compacted' } : {}
 
 // ---------- text ----------
 // shortcut: the kit's width table runs up to ~10% short of SF Pro, so drawn widths add 10%; drop SLACK once the table is measured.
@@ -72,6 +76,14 @@ const ACTION: Record<string, string> = { context: 'Runs /context', usage: 'Runs 
 const withAction = (alt: string, press?: string) => (press && ACTION[press] ? `${alt}. ${ACTION[press]}` : alt)
 const contextTone = (stats: Stats) => { const c = stats.context; return !c ? 'accent' : c.alarm ? 'er' : Math.round(c.pct) >= 70 ? 'warn' : 'accent' }   // the shown value
 const pctOf = (n: number) => `${Math.round(n)}%`
+// The dial's grey base arc is the share that is not messages; said in words, as the drawing cannot.
+const contextSplit = (c: Stats['context']) =>
+  c && c.msgsPct !== null ? `${pctOf(c.pct)} used: ${c.msgsPct}% messages, ${Math.max(0, Math.round(c.pct) - c.msgsPct)}% system, tools and memory` : ''
+// The 70% band says "filling" as well as turning amber; the alarm has its own words.
+const contextAlt = (stats: Stats) => {
+  const c = stats.context, so = contextText(c, stats.session.turns, true), split = contextSplit(c)
+  return `context: ${c ? pctOf(c.pct) : '—'}${contextTone(stats) === 'warn' ? ', filling' : ''}${so ? `, ${so}` : ''}${split ? `. ${split}` : ''}`
+}
 const contextDial = (v: PanelView, small = false) => {
   const c = v.stats.context
   return dial(c?.pct ?? 0, contextTone(v.stats), { small, settle: v.settles.context, now: v.now, base: c && c.msgsPct !== null ? Math.max(0, c.pct - c.msgsPct) : 0 })
@@ -86,8 +98,9 @@ const cellOf = (key: ColumnKey, v: PanelView): Cell | null => {
   const { stats, crew, now } = v, s = stats.session
   switch (key) {
     case 'context': {
-      const c = stats.context
-      return { label: 'context', value: c ? pctOf(c.pct) : '—', valueTone: c?.alarm ? 'er' : 'fg', so: [[contextText(c, s.turns), c?.alarm ? 'er' : 'muted']], art: { body: contextDial(v), w: 34, client: true }, press: 'context', whole: true }
+      const c = stats.context, split = contextSplit(c)
+      return { label: contextTone(stats) === 'warn' ? 'context · filling' : 'context', value: c ? pctOf(c.pct) : '—', valueTone: c?.alarm ? 'er' : 'fg', so: [[contextText(c, s.turns), c?.alarm ? 'er' : 'muted']],
+        art: { body: contextDial(v), w: 34, client: true }, press: 'context', whole: true, alt: contextAlt(stats), ...(split ? { tip: split } : {}) }
     }
     case 'turn': {
       const t = stats.turn
@@ -151,22 +164,30 @@ const columnImage = (key: ColumnKey, c: Cell, w: number, first: boolean): El => 
 // From 50% context, a drawn chip right of the value on the value's line: its own pressable Client, placed over the
 // column's free part so the image and its baseline stay as they are (a zone in the image would take the so-what's clicks).
 // The word never changes and the width is budgeted at the alarm's weight, so the chip never reflows the columns.
+// After a press it looks sent (a check, dimmed) until the compaction is read; a failed one shows a cross in er. Nothing loops.
 // `cells` / `iconCells`: how wide the column must be to hold it whole, or its icon alone.
-const COMPACT_H = 18, COMPACT_W = 6 + 12 + 4 + widthOf('compact', 11, 600) + 6, COMPACT_ICON_W = 20
-const compactImage = (v: PanelView, iconOnly: boolean): El => {
-  const ctx = v.stats.context!, w = +(iconOnly ? COMPACT_ICON_W : COMPACT_W).toFixed(2)
-  const alt = ctx.alarm ? `Compact context now: ${contextText(ctx, v.stats.session.turns)}` : 'Compact context: runs /compact'
-  const body = `<rect x="0" y="0" width="${w}" height="${COMPACT_H}" rx="6" class="${ctx.alarm ? 'needTint' : 'wash'}"/>`
-    + at(iconOnly ? 4 : 6, 3, icon('squeeze', 12, `s-${contextTone(v.stats)}`))
-    + (iconOnly ? '' : text(22, 12.5, 'compact', 11, ctx.alarm ? 'er' : 'muted', ctx.alarm ? { w: 600 } : {}))
-  return image('compact', { source: doc(w, COMPACT_H, body), alt, width: w, height: COMPACT_H, press: 'compact', hover: true }, false)
+const COMPACT_H = 18, COMPACT_W = 6 + 12 + 4 + widthOf('compact', 11, 600) + 6, COMPACT_ICON_W = 20, COMPACT_HIT = 24
+const compactImage = (v: PanelView, iconOnly: boolean, line = false): El => {
+  const ctx = v.stats.context!, w = +(iconOnly ? COMPACT_ICON_W : COMPACT_W).toFixed(2), st = v.compact
+  const failed = typeof st === 'object' ? clean(st.failed, 120).replace(/[\s.!?:;,]+$/, '') : null, waits = st === 'sent' || st === 'compacted', loud = failed !== null || (ctx.alarm && !waits)
+  const alt = failed !== null ? `Compact failed: ${failed}. Runs /compact again` : st === 'sent' ? 'Compact sent' : st === 'compacted' ? 'Compacted, waiting for the next reading'
+    : ctx.alarm ? `Compact context now: ${contextText(ctx, v.stats.session.turns)}` : 'Compact context: runs /compact'
+  const rect = (cls: string) => `<rect x="0" y="0" width="${w}" height="${COMPACT_H}" rx="6" class="${cls}"/>`
+  const chip = (hover: boolean) => rect(loud ? 'needTint' : 'wash') + (hover ? rect('wash') : '')
+    + at(iconOnly ? 4 : 6, 3, icon(failed !== null ? 'cross' : waits ? 'check' : 'squeeze', 12, `s-${failed !== null ? 'er' : waits ? 'muted' : contextTone(v.stats)}`))
+    + (iconOnly ? '' : text(22, 12.5, 'compact', 11, loud ? 'er' : 'muted', loud ? { w: 600 } : {}))
+  // A 24 by 24 hit target at least: the band is transparent below the chip in the column, so under its Box's top it does
+  // not move; the line centres its items, so there it is split above and below.
+  // Hover is a second wash on the chip's own rect, so the transparent band never shows; an inert chip has none.
+  const hw = Math.max(w, COMPACT_HIT), src = (hover: boolean) => doc(hw, COMPACT_HIT, at(0, line ? (COMPACT_HIT - COMPACT_H) / 2 : 0, waits ? `<g opacity=".55">${chip(false)}</g>` : chip(hover)))
+  return image('compact', { source: src(false), alt, width: hw, height: COMPACT_HIT, press: 'compact', ...(waits ? {} : { hover: true, hoverSource: src(true) }) }, false)
 }
 const compactOf = (v: PanelView, c: Cell): { el: (iconOnly: boolean) => El; cells: number; iconCells: number } | null => {
   const ctx = v.stats.context
   if (!ctx || Math.round(ctx.pct) < 50) return null
   const left = Math.ceil((FIRST_X + (c.art ? c.art.w + 6 : 0) + widthOf(c.value, 16, 600) + 4) / CELL_PX)
   const el = (iconOnly: boolean): El => ({ type: 'Box', props: { key: 'compact-at', position: 'absolute', left, top: 1 }, children: [compactImage(v, iconOnly)] })
-  return { el, cells: left + Math.ceil(COMPACT_W / CELL_PX), iconCells: left + Math.ceil(COMPACT_ICON_W / CELL_PX) }
+  return { el, cells: left + Math.ceil(COMPACT_W / CELL_PX), iconCells: left + Math.ceil(Math.max(COMPACT_ICON_W, COMPACT_HIT) / CELL_PX) }
 }
 
 // ---------- the agents crab: who it dresses as, and what it says ----------
@@ -489,10 +510,10 @@ const oneLineRow = (v: PanelView): El => {
   const { stats, crew } = v, W = v.bodyColumns * LINE_CELL_PX, items: El[] = []
   for (const part of lineParts(stats, crew)) {
     if (part === 'context') {
-      const c = stats.context, value = c ? pctOf(c.pct) : '—', so = contextText(c, stats.session.turns)
-      items.push(lineItem('col-context', contextDial(v, true), 25.5, [[value, c?.alarm ? 'er' : 'fg', 600], [' context', 'muted']], withAction(`context: ${value}${so ? `, ${so}` : ''}`, 'context'), true, { press: 'context' }))
+      const c = stats.context, value = c ? pctOf(c.pct) : '—'
+      items.push(lineItem('col-context', contextDial(v, true), 25.5, [[value, c?.alarm ? 'er' : 'fg', 600], [' context', 'muted']], withAction(contextAlt(stats), 'context'), true, { press: 'context' }))
       // In alarm the line keeps the way out, as the columns do: the compact chip, its icon alone.
-      if (c?.alarm) items.push(compactImage(v, true))
+      if (c?.alarm) items.push(compactImage(v, true, true))
     } else if (part === '5h' || part === '7d') {
       const l = limitOf(stats, part)!, so = limitSo(l, v.now)
       items.push(lineItem(`col-${part}`, limitDial(v, part, l, true), 25.5, [[pctOf(l.pct), limitTone(l) === 'warn' ? 'warn' : 'fg', 600], [` ${part}`, 'muted']],
@@ -527,7 +548,8 @@ const oneLineRow = (v: PanelView): El => {
 // may claim spare cells (a cut so-what and the agents column only give theirs away); `warn`: that so-what is a warning.
 // `floor`: the cells for its label, value and first clause, all a column keeps once its whole so-what cannot fit.
 // `head`: the cells for its label and value alone.
-type Need = { cells: number; floor: number; head: number; claims: boolean; warn: boolean; priority: number }
+// `lends`: the agents column gives the context column's alarm the cells above its head, and nothing to any other claim.
+type Need = { cells: number; floor: number; head: number; claims: boolean; warn: boolean; priority: number; lends?: number }
 const needOf = (c: Cell | null, first: boolean, priority: number): Need => {
   if (!c) return { cells: Infinity, floor: Infinity, head: 0, claims: false, warn: false, priority }
   const x0 = first ? FIRST_X : 12, head = (c.art ? c.art.w + 6 : 0) + widthOf(c.value, 16, 600) + (c.small ? 4 + widthOf(c.small, 12) : 0)
@@ -536,6 +558,9 @@ const needOf = (c: Cell | null, first: boolean, priority: number): Need => {
   const floor = c.whole ? cellsFor([...c.so.slice(0, -1), [s.split(' · ')[0] ?? '', p, wt]]) : cells
   return { cells, floor, head: cellsFor([]), claims: !!c.whole, warn: c.so.some(([, p]) => p === 'warn' || p === 'er'), priority }
 }
+// The agents column's head: its label, the crab with its count, and an alert's state whole. The compact chip never takes these.
+const agentsHead = (label: string, count: string, state = '') =>
+  Math.ceil((12 + 4 + Math.max(widthOf(label, 11), SIZE.crab.M[0] + 7 + 6 + widthOf(count, 16, 600), widthOf(state, 11, 600))) / CELL_PX)
 // A lone agent's column claims the cells for its whole name and, short of them, keeps its even share; more agents
 // take an even share and claim nothing.
 const agentsNeed = (v: PanelView, priority: number): Need => {
@@ -545,12 +570,14 @@ const agentsNeed = (v: PanelView, priority: number): Need => {
   if (bg) {
     const count = 12 + SIZE.crab.M[0] + 7 + 6 + widthOf(String(activeOf(bg) || bg.failed), 16, 600)
     const px = Math.max(12 + widthOf('background', 11), count, 12 + runsWidth(underSays(bg, v.now)[0] ?? [], 11)) + 4
-    return { cells: Math.ceil(px / CELL_PX), floor: Infinity, head: 0, claims: true, warn: false, priority }
+    const head = agentsHead('background', String(activeOf(bg) || bg.failed))
+    return { cells: Math.ceil(px / CELL_PX), floor: Infinity, head, lends: head, claims: true, warn: false, priority }
   }
   const f = faceOf(v.crew), solo = soloOf(v.crew, f)
   // The state line under the name counts too, so a short title never leaves its note to be cut.
   const cells = solo ? Math.ceil(Math.max(12 + SIZE.crab.M[0] + 7 + 6 + widthOf(clean(solo.title, 60), 14, 600), 12 + widthOf(f.say, 11, f.w)) / CELL_PX + 4 / CELL_PX) : Infinity
-  return { cells, floor: Infinity, head: 0, claims: !!solo, warn: false, priority }
+  const head = agentsHead('agents', solo ? '' : String(v.crew.agents.length), f.alert ? (f.tail ?? '').trim() : '')
+  return { cells, floor: Infinity, head, lends: head, claims: !!solo, warn: false, priority }
 }
 // An even share each; then the compact chip's cells, taken even when no column has slack; then the warnings, then the
 // other clause columns left to right, each met whole from spare cells and the most slack, or not at all. With no slack
@@ -561,11 +588,15 @@ const shareCells = (needs: Need[], avail: number, ctxMin: number) => {
   // Every index here comes from needs, so w and needs both hold it.
   const wd = (j: number) => w[j]!, nd = (j: number) => needs[j]!
   // A column short of its whole need drops a clause anyway, so all above its floor is slack.
-  const slack = (j: number) => Math.max(0, wd(j) - (wd(j) >= nd(j).cells ? nd(j).cells : nd(j).floor))
+  // `i`: the column that claims; the agents column lends only to the context column's alarm.
+  const slack = (j: number, i: number) => {
+    const d = nd(j)
+    return Math.max(0, wd(j) - (i === 0 && nd(0).warn && d.lends !== undefined ? d.lends : wd(j) >= d.cells ? d.cells : d.floor))
+  }
   const take = (i: number, n: number) => {
     for (; n > 0; n--) {
       const j = spare ? -1 : needs.map((_, j) => j).filter(j => j !== i)
-        .sort((a, b) => slack(b) - slack(a) || wd(b) - wd(a) || +nd(a).warn - +nd(b).warn || nd(a).priority - nd(b).priority)[0]
+        .sort((a, b) => slack(b, i) - slack(a, i) || wd(b) - wd(a) || +nd(a).warn - +nd(b).warn || nd(a).priority - nd(b).priority)[0]
       if (j === undefined) return
       if (j < 0) spare--; else w[j] = wd(j) - 1
       w[i] = wd(i) + 1
@@ -574,7 +605,7 @@ const shareCells = (needs: Need[], avail: number, ctxMin: number) => {
   take(0, ctxMin - wd(0))
   const order = needs.map((_, i) => i).filter(i => nd(i).claims).sort((a, b) => +nd(b).warn - +nd(a).warn || a - b)
   for (const i of order) {
-    const short = nd(i).cells - wd(i), room = spare + needs.reduce((s, _, j) => s + (j === i ? 0 : slack(j)), 0)
+    const short = nd(i).cells - wd(i), room = spare + needs.reduce((s, _, j) => s + (j === i ? 0 : slack(j, i)), 0)
     if (short > 0 && short <= room) take(i, short)
   }
   return w

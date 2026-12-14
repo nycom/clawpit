@@ -25,7 +25,7 @@ const base: Record<string, Pair> = {
   fg: { dark: '#ecebe6', light: '#1f1e1d' }, muted: { dark: '#a3a29b', light: '#5f5e58' },
   track: { dark: 'rgba(255,255,255,.1)', light: 'rgba(0,0,0,.09)' }, wash: { dark: 'rgba(255,255,255,.06)', light: 'rgba(0,0,0,.05)' },
   accent: { dark: '#7aa2f7', light: '#2959aa' }, ok: { dark: '#5fbf8f', light: '#2e8c61' }, okText: { dark: '#5fbf8f', light: '#237550' },
-  warn: { dark: '#e3a03d', light: '#9a5c00' }, er: ER, red: { dark: '#b3261e', light: '#b3261e' },
+  warn: { dark: '#e3a03d', light: '#985b00' }, er: ER, red: { dark: '#b3261e', light: '#b3261e' },
   needTint: { dark: rgba('#b3261e', 0.16), light: rgba('#b3261e', 0.08) },
   crab: { dark: '#d97757', light: '#d97757' }, crabInk: { dark: '#1f1e1d', light: '#1f1e1d' },
   halo35: { dark: rgba('#b3261e', 0.35), light: rgba('#b3261e', 0.35) },

@@ -47,6 +47,16 @@ test('image: a left press posts its press; hover toggles state; no press prop po
   expect(quiet.s.state).toBeUndefined()
 })
 
+// An image whose hit target is larger than its drawing (the compact chip) draws its own hover: no wash over the whole target.
+test('image: with a hover source, hovering swaps the drawing and paints no Box', () => {
+  const { s, draw } = surfaceFor(), Q = { ...P, press: 'compact', hover: true, hoverSource: '<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>' }
+  expect(draw(Q)).toMatchObject({ type: 'Svg', props: { source: P.source } })
+  s.pointer({ type: 'enter', x: 0, y: 0 })
+  expect(draw(Q)).toMatchObject({ type: 'Svg', props: { source: Q.hoverSource } })
+  s.pointer({ type: 'leave', x: 0, y: 0 })
+  expect(draw(Q)).toMatchObject({ type: 'Svg', props: { source: P.source } })
+})
+
 test('image: the Svg is never isInteractive, so its frame cannot take the press', () => {
   const { draw } = surfaceFor()
   expect(draw({ ...P, press: 'open' }).props).toEqual({ source: P.source, alt: P.alt, width: 24, height: 24 })

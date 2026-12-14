@@ -82,7 +82,7 @@ Surface colours are drawn by the host. They are listed for reference; the mods c
 | `accent` | `#7aa2f7` | `#2959aa` | current phase, context dial, focus ring, primary button |
 | `ok` | `#5fbf8f` | `#2e8c61` | done: fills and icons |
 | `okText` | `#5fbf8f` | `#237550` | done and added-lines text |
-| `warn` | `#e3a03d` | `#9a5c00` | ahead of pace, slower |
+| `warn` | `#e3a03d` | `#985b00` | ahead of pace, slower |
 | `er` | `#ff7a66` | `#b3261e` | needs-you and failure: text and bare marks |
 | `red` | `#b3261e` | `#b3261e` | needs-you fill, only under white text |
 | `needTint` | `#b3261e` at 16% | `#b3261e` at 8% | needs-you row background |
@@ -96,7 +96,9 @@ Surface colours are drawn by the host. They are listed for reference; the mods c
 
 Colour roles, everywhere: hue = role; green = done; amber = warning; red = needs you or failed; accent blue = current or interactive.
 
-Measured contrast on the surface, dark then light: `fg` 12.97 / 15.80; `muted` 6.04 / 6.17; `accent` 6.15 / 6.42; `warn` 6.90 / 5.10; `er` 6.07 / 6.20; `okText` 6.88 / 5.34; white on `red` 6.54; `er` on `needTint` 5.60 / 5.45.
+Measured contrast on the surface, dark then light: `fg` 12.97 / 15.80; `muted` 6.04 / 6.17; `accent` 6.15 / 6.42; `warn` 6.90 / 5.20; `er` 6.07 / 6.20; `okText` 6.88 / 5.34; white on `red` 6.54; `er` on `needTint` 5.60 / 5.45; `warn` on `needTint` 6.36 / 4.58.
+
+Light `warn` darkened 2026-12-14 from `#9a5c00` to `#985b00`, same hue: the old value read 4.49:1 on light `needTint`, under 4.5. Approved with the context column fixes.
 
 ### Type
 

@@ -173,6 +173,75 @@ test('panel hook: a compact that fails or is skipped leaves the chip pressable',
   await ui.unmount()
 })
 
+// The chip looks sent from the press until the compaction is read, and failed when the command throws or the
+// compaction is skipped: a press retries; a changed reading or a compaction clears it (2026-12-14).
+test('panel hook: after a press the chip looks sent, then compacted until the next reading or prompt', async ($, on) => {
+  const sent = held()
+  setup(on, { usage: { ...USAGE, context: { window: 200_000, percent: 92 } }, run: sent.run })
+  on('session.compact', compacted(150_000))   // 75% after: the chip stays
+  on('prompt.submit', (_$, e) => ({ text: e.text }))
+  await start($)
+  const ui = await band($)
+  const alt = async () => (await image(ui, 'compact'))!.alt
+  expect(await alt()).toContain('Compact context now')
+  await pressAt(ui, 'compact'); await settle()
+  expect(await alt()).toBe('Compact sent')
+  await compact($)
+  expect(await alt()).toBe('Compacted, waiting for the next reading')
+  sent.release(); await settle()
+  expect(await alt()).toBe('Compacted, waiting for the next reading')   // the reread has no real count yet
+  await prompt($, 'composer')
+  expect(await alt()).toContain('Compact context now')
+  await ui.unmount()
+})
+
+test('panel hook: a failed or skipped compact shows on the chip until a retry, a changed reading or a compaction', async ($, on) => {
+  let fail = true, skip = true
+  const usage = { ...USAGE, context: { window: 200_000, tokens: 184_000, percent: 92 } as Record<string, unknown> }
+  const w = setup(on, { usage, run: () => { if (fail) throw new Error('refused') } })
+  on('session.measure', (_$, e) => ({ changed: e.changed }))
+  on('session.compact', () => (skip ? { skip: 'nothing to compact' } : { messages: MSG, tokensAfter: 150_000 }) as never)
+  await start($)
+  const ui = await band($)
+  const alt = async () => (await image(ui, 'compact'))!.alt
+  await pressAt(ui, 'compact'); await settle()
+  expect(await alt()).toMatch(/^Compact failed: .+\. Runs \/compact again$/)   // the reason as the engine reports the throw
+  fail = false
+  await pressAt(ui, 'compact'); await settle()
+  expect(w.commands).toEqual(['compact', 'compact'])   // a press retries
+  expect(await alt()).toContain('Compact context now')
+  await compact($)
+  expect(await alt()).toBe('Compact failed: nothing to compact. Runs /compact again')
+  await $.session.measure({ changed: ['context'] } as never)
+  expect(await alt()).toContain('Compact failed')   // the same reading
+  usage.context = { window: 200_000, tokens: 186_000, percent: 93 }
+  await $.session.measure({ changed: ['context'] } as never)
+  expect(await alt()).toContain('Compact context now')   // a reading that changed
+  await compact($)
+  expect(await alt()).toContain('Compact failed')
+  skip = false
+  await compact($)
+  expect(await alt()).toBe('Compacted, waiting for the next reading')   // a compaction that stands
+  await ui.unmount()
+})
+
+// In the engine's order the compaction runs inside the held /compact: its skip lands first, then the command returns and
+// the window is read again. The same reading keeps the failure; the reason's own full stop is not doubled.
+test('panel hook: a skip inside the held /compact still reads failed once the command returns', async ($, on) => {
+  const sent = held()
+  setup(on, { usage: { ...USAGE, context: { window: 200_000, percent: 92 } }, run: sent.run })
+  on('session.compact', () => ({ skip: 'The conversation changed. Try again.' }) as never)
+  await start($)
+  const ui = await band($)
+  const alt = async () => (await image(ui, 'compact'))!.alt
+  await pressAt(ui, 'compact'); await settle()
+  expect(await alt()).toBe('Compact sent')
+  await compact($)
+  sent.release(); await settle()
+  expect(await alt()).toBe('Compact failed: The conversation changed. Try again. Runs /compact again')
+  await ui.unmount()
+})
+
 test('panel hook: a compaction shows its own size at once, though the usage still reads the old window', async ($, on) => {
   // The engine installs the compaction after the hooks return, so a read inside the hook still sees 92%.
   const usage = { ...USAGE, context: { window: 200_000, tokens: 184_000, percent: 92 } as Record<string, unknown> }

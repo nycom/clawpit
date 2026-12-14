@@ -76,13 +76,13 @@ test('panel: no plan and line size shows the session cost', () => {
 test('panel: the column count follows the cells', () => {
   expect(cols(panelTree(viewOf('hydra', { bodyColumns: 46 }))).length).toBe(3)
   expect(cols(panelTree(viewOf('hydra', { bodyColumns: 88 }))).length).toBe(6)
-  // Below 50% context, so no compact chip widens the context column: it takes the one cell its whole so-what needs over the share.
+  // Below 50% context, so no compact chip widens the context column: the share holds its whole so-what.
   const v = viewOf('hydra'), box = find(panelTree(viewOf('hydra', { bodyColumns: 88, stats: { ...v.stats, context: { ...v.stats.context!, pct: 40 } } })), 'col-context')!
-  expect(box.props!.width).toBe(15); expect(propsOf(imgOf(box, 'col-context')!).width).toBe(15 * 8.5)
+  expect(box.props!.width).toBe(14); expect(propsOf(imgOf(box, 'col-context')!).width).toBe(14 * 8.5)
 })
 
 const atContext = (pct: number, alarm = false, bodyColumns = 96) => { const v = viewOf('hydra'); return panelTree(viewOf('hydra', { bodyColumns, stats: { ...v.stats, context: { ...v.stats.context!, pct, alarm } } })) }
-const chipOf = (t: El) => { const c = find(find(t, 'col-context')!, 'compact'); return c ? (c.props!.props as { source: string; alt: string; width: number; height: number; press?: string; hover?: boolean }) : undefined }
+const chipOf = (t: El) => { const c = find(find(t, 'col-context')!, 'compact'); return c ? (c.props!.props as { source: string; alt: string; width: number; height: number; press?: string; hover?: boolean; hoverSource?: string }) : undefined }
 const chipFits = (t: El) => {
   const box = find(t, 'col-context')!, at = find(box, 'compact-at')!.props!.left as number
   return at + Math.ceil(chipOf(t)!.width / 8.5) <= (box.props!.width as number)
@@ -91,7 +91,7 @@ test('panel: from 50% context a compact chip sits in the context column, its own
   expect(find(atContext(49), 'compact')).toBeUndefined()
   for (const t of [atContext(50), panelTree(viewOf('hydra')), panelTree(viewOf('context90'))]) {
     const col = find(t, 'col-context')!, chip = find(col, 'compact')!
-    expect(chip.type).toBe('Client'); expect(chipOf(t)).toMatchObject({ press: 'compact', hover: true, height: 18 })
+    expect(chip.type).toBe('Client'); expect(chipOf(t)).toMatchObject({ press: 'compact', hover: true, height: 24 })
     // No extra row; the image fills the column and keeps its one press, with no zone that could run /compact.
     expect(keys(t)).not.toContain('compact')
     const img = propsOf(imgOf(col, 'col-context')!) as { width: number; press?: string; zones?: unknown }
@@ -130,22 +130,22 @@ test('panel: at rest the chip word is muted 400 on the wash; in alarm er 600 on 
   expect(alarm.source).toContain('class="needTint"'); expect(alarm.source).toMatch(/<text class="er"[^>]*font-size="11" font-weight="600">compact</)
   expect(rest.alt).toBe('Compact context: runs /compact')
   expect(alarm.alt).toBe('Compact context now: auto-compacts at 97%')
-  // needTint laid over the surface, then er on it: at least 4.5:1 in both modes.
+  // needTint laid over the surface, then er and warn on it: at least 4.5:1 in both modes.
   const over = (rgba: string, bg: string) => {
     const [r, g, b, a] = rgba.match(/[\d.]+/g)!.map(Number), n = parseInt(bg.slice(1), 16)
     return '#' + [r, g, b].map((c, i) => Math.round(c * a + ((n >> (16 - 8 * i)) & 255) * (1 - a)).toString(16).padStart(2, '0')).join('')
   }
-  for (const m of ['dark', 'light'] as const) expect(contrast(TOKENS.er[m], over(TOKENS.needTint[m], SURFACE[m]))).toBeGreaterThanOrEqual(4.5)
+  for (const m of ['dark', 'light'] as const) for (const t of ['er', 'warn'] as const) expect([t, m, contrast(TOKENS[t][m], over(TOKENS.needTint[m], SURFACE[m])) >= 4.5]).toEqual([t, m, true])
 })
 
 test('panel: where the column cannot give the chip its cells, the chip is the icon alone', () => {
   const t = atContext(60, false, 30), chip = chipOf(t)!
-  expect(chip.width).toBe(20); expect(words(chip.source)).toBe(''); expect(chip.source).toContain('<path class="s-accent"')
+  expect(chip.width).toBe(24); expect(words(chip.source)).toBe(''); expect(chip.source).toContain('<path class="s-accent"')
   expect(chipFits(t)).toBe(true)
   expect(chip.alt).toBe('Compact context: runs /compact')
   // Nor does the whole chip take a warning's first clause: there the chip is its icon and the 7d warning stays.
   const code = panelTree(viewOf('codeColumns', { bodyColumns: 60 }))
-  expect(chipOf(code)!.width).toBe(20); expect(lastText(sourceOf(code, 'col-7d'))).toBe('on pace for 131%')
+  expect(chipOf(code)!.width).toBe(24); expect(lastText(sourceOf(code, 'col-7d'))).toBe('on pace for 131%')
 })
 
 test('panel: a looping client has the same props one second later', () => {
@@ -334,13 +334,13 @@ test('panel: a two-clause so-what drops whole clauses right to left, never cutti
   const v = viewOf('hydra'), soOf = (t: El, key: string) => lastText(sourceOf(t, key))
   // At 88 cells the tokens and session columns have cells to spare, so the long clause claims them.
   const ctx = panelTree(viewOf('hydra', { bodyColumns: 88, stats: { ...v.stats, context: { ...v.stats.context!, turnsLeft: 123_456_789 } } }))
-  expect(soOf(ctx, 'col-context')).toBe('~123456789 turns · 34% msgs')
+  expect(soOf(ctx, 'col-context')).toBe('~123456789 left · 34% msgs')
   expect(soOf(ctx, 'col-turn')).toBe('+38 −6 · ≈$0.42')
   // Past those cells the long clause cannot claim, so it goes whole.
   // (The limits' reset clauses are left out here: they would claim the spare cells first.)
   const noResets = v.stats.limits.map(({ resetsAt: _, ...l }) => l)
   const ctxWide = panelTree(viewOf('hydra', { bodyColumns: 60, stats: { ...v.stats, limits: noResets, context: { ...v.stats.context!, turnsLeft: 123_456_789_012 } } }))
-  expect(soOf(ctxWide, 'col-context')).toBe('~123456789012 turns')
+  expect(soOf(ctxWide, 'col-context')).toBe('~123456789012 left')
   const ses = panelTree(viewOf('hydra', { bodyColumns: 76, stats: { ...v.stats, session: { ...v.stats.session, lastTurnUsd: 123_456_789 } } }))
   expect(soOf(ses, 'col-session')).toBe('last turn $123456789')
   // One clause that does not fit goes whole: never 'last turn $12…' nor 'last turn…'.
@@ -350,7 +350,7 @@ test('panel: a two-clause so-what drops whole clauses right to left, never cutti
   const turn = panelTree(viewOf('hydra', { bodyColumns: 88, stats: { ...v.stats, turn: { ...v.stats.turn!, costUsd: 123_456.78 } } }))
   expect(soOf(turn, 'col-turn')).toBe('+38 −6 · $123457')
   const r5 = `resets ${fmtReset(RESET_5H, NOW)}`, r7 = `resets ${fmtReset(RESET_7D, NOW)}`
-  const whole = ['~7 turns · 34% msgs', '~7 turns', 'auto-compacts at 97%', 'last turn $2.46', 'on pace for 58%', 'on pace for 131%', '+38 −6 · ≈$0.42', '+38 −6', '',
+  const whole = ['~7 left · 34% msgs', '~7 left', 'auto-compacts at 97%', 'last turn $2.46', 'on pace for 58%', 'on pace for 131%', '+38 −6 · ≈$0.42', '+38 −6', '',
     r5, `${r5} · on pace for 58%`, `on pace for 131% · ${r5}`, `on pace for 131% · ${r7}`]
   for (const s of ['hydra', 'context90', 'limitAhead'] as const) for (const bodyColumns of [46, 60, 88, 96]) {
     const t = panelTree(viewOf(s, { bodyColumns }))
@@ -624,7 +624,7 @@ const colWidth = (t: El, k: string) => find(t, k)!.props!.width as number
 test('panel: at 60 cells the 7d warning so-what survives beside the compact chip, its icon alone', () => {
   for (const s of ['hydra', 'failed'] as const) {
     const t = panelTree(viewOf(s, { bodyColumns: 60 }))
-    expect(chipOf(t)!.width).toBe(20); expect(chipOf(t)!.press).toBe('compact')
+    expect(chipOf(t)!.width).toBe(24); expect(chipOf(t)!.press).toBe('compact')
     expect(lastText(sourceOf(t, 'col-7d'))).toBe('on pace for 131%')
     expect(cols(t).reduce((a, k) => a + colWidth(t, k), 0)).toBeLessThanOrEqual(60 - 4)
   }
@@ -633,24 +633,24 @@ test('panel: at 60 cells the 7d warning so-what survives beside the compact chip
 test('panel: spare width goes to the column whose clauses would drop, warn first', () => {
   const v = viewOf('hydra'), at = (stats: typeof v.stats) => panelTree(viewOf('hydra', { bodyColumns: 60, stats }))
   const sum = (t: El) => cols(t).reduce((a, k) => a + colWidth(t, k), 0)
-  // Below 50%, no chip: the even share (14) is one cell short for the context so-what, and the session column has cells over.
+  // Below 50%, no chip: the even share (14) holds the whole context so-what ("~7 left", 2026-12-14), and the session keeps its share.
   const roomy = at({ ...v.stats, context: { ...v.stats.context!, pct: 40 } })
-  expect(colWidth(roomy, 'col-context')).toBe(15); expect(lastText(sourceOf(roomy, 'col-context'))).toBe('~7 turns · 34% msgs')
-  expect(colWidth(roomy, 'col-session')).toBe(13); expect(lastText(sourceOf(roomy, 'col-session'))).toBe('last turn $2.46')
+  expect(colWidth(roomy, 'col-context')).toBe(14); expect(lastText(sourceOf(roomy, 'col-context'))).toBe('~7 left · 34% msgs')
+  expect(colWidth(roomy, 'col-session')).toBe(14); expect(lastText(sourceOf(roomy, 'col-session'))).toBe('last turn $2.46')
   expect(lastText(sourceOf(roomy, 'col-7d'))).toBe('on pace for 131%')
   expect(sum(roomy)).toBe(60 - 4)
   // With the chip no column has slack for its word: the session keeps its clause, the amber warning its cells, the chip its icon.
   const calm = { ...v.stats, limits: v.stats.limits.map(l => (l.kind === 'seven_day' ? { ...l, ahead: false } : l)) }
   const hot = at(v.stats)
-  expect(colWidth(hot, 'col-session')).toBe(13); expect(lastText(sourceOf(hot, 'col-session'))).toBe('last turn $2.46'); expect(sum(hot)).toBe(60 - 4)
-  expect(chipOf(hot)!.width).toBe(20)
+  expect(colWidth(hot, 'col-session')).toBe(14); expect(lastText(sourceOf(hot, 'col-session'))).toBe('last turn $2.46'); expect(sum(hot)).toBe(60 - 4)
+  expect(chipOf(hot)!.width).toBe(24)
   expect(lastText(sourceOf(hot, 'col-7d'))).toBe('on pace for 131%')
   // Folded at 78 cells no column has slack left for the chip: the amber warning is the last to give, so the whole chip
   // would cost another column its value and the chip is its icon alone.
   const folded = (stats: typeof v.stats) => panelTree(viewOf('hydra', { bodyColumns: 78, stats, ui: { ...v.ui, size: 'gauges' } }))
   const warm = folded(v.stats), still = folded(calm)
   expect(sum(still)).toBe(78 - 4); expect(sum(warm)).toBeLessThanOrEqual(78 - 4)
-  expect(lastText(sourceOf(warm, 'col-7d'))).toBe('on pace for 131%'); expect(chipOf(warm)!.width).toBe(20)
+  expect(lastText(sourceOf(warm, 'col-7d'))).toBe('on pace for 131%'); expect(chipOf(warm)!.width).toBe(24)
   // With the limit calm, the lowest priority column gives instead: the 7d limit, and the chip is whole.
   expect(colWidth(still, 'col-7d')).toBe(13); expect(lastText(sourceOf(still, 'col-7d'))).toBe(''); expect(words(chipOf(still)!.source)).toBe('compact')
 })
@@ -943,4 +943,86 @@ test('panel: caught errors are counted in the toggle\'s alt with the first one, 
   expect(long.startsWith(`${alt()}. 4 errors caught, first in tool.call: a b x`)).toBe(true); expect(said.endsWith('…')).toBe(true); expect(said.length).toBeLessThanOrEqual(60)
   const f = viewOf('failed'), folded = { ...f, ui: { ...f.ui, size: 'gauges' as const }, faults: { count: 2, site: 'tick', message: 'x' } }
   expect(propsOf(find(panelTree(folded), 'toggle')!).alt).toBe('Panel: agents folded. Show one line. 2 errors caught, first in tick: x. An agent failed')
+})
+
+// The 70% band is amber and a word (2026-12-14): the label reads "context · filling" and the alts say it. Alarm keeps its own words.
+test('panel: from 70% the context column says "filling" in words, not colour alone', () => {
+  const label = (t: El) => words([...sourceOf(t, 'col-context').matchAll(/<text[^>]*y="11"[^>]*>(.*?)<\/text>/g)][0]?.[1] ?? '')
+  const alt = (t: El) => propsOf(imgOf(t, 'col-context')!).alt
+  const calm = atContext(69.4), warm = atContext(69.6), alarm = atContext(92, true)
+  expect(label(calm)).toBe('context'); expect(alt(calm)).not.toContain('filling')
+  expect(label(warm)).toBe('context · filling'); expect(alt(warm)).toMatch(/^context: 70%, filling, /)
+  expect(label(alarm)).toBe('context'); expect(alt(alarm)).not.toContain('filling'); expect(alt(alarm)).toContain('auto-compacts at 97%')
+  const line = (pct: number, alarm = false) => { const v = viewOf('hydra'); return lineView('hydra', { stats: { ...v.stats, context: { ...v.stats.context!, pct, alarm } } }) }
+  expect(alt(line(75))).toMatch(/^context: 75%, filling, /); expect(alt(line(60))).not.toContain('filling'); expect(alt(line(92, true))).not.toContain('filling')
+})
+
+// The grey base arc is the share that is not messages: the alt and a tooltip say so, the drawing is unchanged.
+test('panel: the context column explains its grey arc in its alt and a tooltip', () => {
+  const t = panelTree(viewOf('hydra')), img = propsOf(imgOf(t, 'col-context')!)
+  const split = '58% used: 34% messages, 24% system, tools and memory'
+  expect(img.alt).toBe(`context: 58%, about 7 turns left · 34% msgs. ${split}. Runs /context`)
+  expect(img.source).toContain(`<title>${split}</title>`)
+  expect(propsOf(imgOf(lineView('hydra'), 'col-context')!).alt).toContain(split)
+  const v = viewOf('hydra'), bare = panelTree(viewOf('hydra', { stats: { ...v.stats, context: { ...v.stats.context!, msgsPct: null } } }))
+  expect(propsOf(imgOf(bare, 'col-context')!).alt).not.toContain('messages'); expect(sourceOf(bare, 'col-context')).not.toContain('<title>')
+})
+
+// Folded at 28 to 31 cells the whole chip took the agents column down to 4 to 7 cells, cutting its label and its
+// "needs you": the agents column has a label and count too, so there the chip is its icon alone (2026-12-14).
+test('panel: the whole chip never costs the folded agents column its label, count or alert', () => {
+  const v = viewOf('sizeGauges')
+  const at = (bodyColumns: number, pct = 60) => panelTree(viewOf('sizeGauges', { bodyColumns, stats: { ...v.stats, context: { ...v.stats.context!, pct, alarm: pct >= 90 } } }))
+  const texts = (t: El, key: string) => [...sourceOf(t, key).matchAll(/<text[^>]*>(.*?)<\/text>/g)].map(m => words(m[1] ?? ''))
+  expect(chipOf(at(30))!.width).toBe(24)
+  for (let bodyColumns = 28; bodyColumns <= 60; bodyColumns++) for (const pct of [60, 92, 98]) {
+    if (bodyColumns < 29 && pct === 92) continue   // 28 cells hold the agents head or "auto-compacts at 97%", not both
+    const t = at(bodyColumns, pct), seen = texts(t, 'col-agents')
+    expect([bodyColumns, pct, seen[0], seen.includes('4'), seen.some(x => x.endsWith('needs you'))]).toEqual([bodyColumns, pct, 'agents', true, true])
+    // Folded with the chip its icon alone, the agents column lends the alarm the cells above its head: the alarm keeps its words.
+    if (pct >= 90) expect([bodyColumns, pct, texts(t, 'col-context').at(-1)]).toEqual([bodyColumns, pct, pct === 92 ? 'auto-compacts at 97%' : 'compacts next turn'])
+  }
+})
+
+// After a press the chip looks sent until the compaction is read; a failed one shows a cross in er. The word and the width
+// never change, and nothing loops (2026-12-14).
+test('panel: the compact chip looks sent after a press, and failed when the compact failed', () => {
+  const v = viewOf('hydra')
+  const chipAt = (compact: PanelView['compact'], alarm = false, bodyColumns = 96) =>
+    chipOf(panelTree(viewOf('hydra', { bodyColumns, compact, stats: { ...v.stats, context: { ...v.stats.context!, pct: alarm ? 92 : 60, alarm } } })))!
+  const rest = chipAt(undefined), sent = chipAt('sent'), done = chipAt('compacted', true), failed = chipAt({ failed: 'nothing to compact' }, true)
+  for (const c of [sent, done, failed]) {
+    expect([c.width, words(c.source), c.press]).toEqual([rest.width, 'compact', 'compact'])
+    expect(c.source).not.toContain('animation')
+  }
+  for (const c of [sent, done]) {
+    expect(c.source).toContain(icon('check', 12, 's-muted')); expect(c.source).not.toContain('squeeze')
+    expect(c.source).toContain('opacity=".55"'); expect(c.source).toContain('class="wash"'); expect(c.hover).toBeUndefined()
+  }
+  expect(sent.alt).toBe('Compact sent'); expect(done.alt).toBe('Compacted, waiting for the next reading')
+  expect(failed.source).toContain(icon('cross', 12, 's-er')); expect(failed.source).toContain('class="needTint"'); expect(failed.source).not.toContain('opacity')
+  expect(failed.alt).toBe('Compact failed: nothing to compact. Runs /compact again'); expect(failed.hover).toBe(true)
+  // A reason's own full stop is not doubled.
+  expect(chipAt({ failed: 'The conversation changed. Try again.' }).alt).toBe('Compact failed: The conversation changed. Try again. Runs /compact again')
+  // The hover wash is drawn at the chip's own rect, never over the transparent band.
+  const hover = (c: { hoverSource?: string }) => c.hoverSource ?? ''
+  expect(hover(rest)).toMatch(/<rect x="0" y="0" width="[\d.]+" height="18" rx="6" class="wash"\/><rect x="0" y="0" width="[\d.]+" height="18" rx="6" class="wash"\/>/)
+  expect(hover(failed)).toContain('class="needTint"/><rect x="0" y="0"'); expect(hover(sent)).toBe('')
+  expect(chipAt({ failed: 'refused' }).source).toMatch(/<text class="er"[^>]*font-weight="600">compact</)
+  // The icon alone takes the same states, in the narrow column and on the line.
+  expect(chipAt('sent', false, 30).source).toContain(icon('check', 12, 's-muted'))
+  const line = lineView('context90', { compact: { failed: 'refused' } }), lineChip = propsOf(imgOf(line, 'compact')!)
+  expect(lineChip.source).toContain(icon('cross', 12, 's-er')); expect(lineChip.alt).toBe('Compact failed: refused. Runs /compact again')
+})
+
+// The chip is drawn 18 tall but pressed on a 24 by 24 target at least: transparent below it in the column (its Box stays at
+// top 1, so the drawing does not move), centred on the line.
+test('panel: the compact chip is a 24 unit hit target around the drawn 18 unit chip', () => {
+  for (const [t, y] of [[atContext(60), 0], [atContext(60, false, 30), 0], [lineView('context90'), 3]] as const) {
+    const chip = propsOf(imgOf(t, 'compact')!) as ReturnType<typeof propsOf> & { height: number }
+    expect([chip.height, chip.width >= 24]).toEqual([24, true])
+    expect(chip.source).toContain(`<g transform="translate(0 ${y})"><rect x="0" y="0" width=`)
+    expect(chip.source).toMatch(/<rect x="0" y="0" width="[\d.]+" height="18" rx="6"/)
+  }
+  expect(find(find(atContext(60), 'col-context')!, 'compact-at')!.props).toMatchObject({ top: 1 })
 })
