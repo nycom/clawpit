@@ -102,3 +102,16 @@ test('paneLayout: a pressed "+N more" lays its section out first, so its rows sh
   const few = crewOf(input('needsYou'))
   expect(paneLayout(few, { ...STATES.needsYou.ui, more: ['running'] }, noLoops, unit)).toEqual(paneLayout(few, STATES.needsYou.ui, noLoops, unit))
 })
+
+test('paneLayout: a pressed "+N more" never cuts a needs-you or failed row', () => {
+  // 120 agents: one needs you, one failed, 58 running, 60 ended; each row costs a fortieth of the bounds.
+  const base = STATES.manyAgents.runs, many = [...base, ...base.map(r => ({ ...r, id: `${r.id}b`, agentId: `${r.agentId}b` }))].slice(0, 120)
+  const runs = many.map((r, i) => (i === 0 ? { ...r, blocked: 'Which branch?' } : i === 1 ? { ...r, status: 'failed' as const, heldDone: true, endedAt: NOW - 1 }
+    : i >= 60 ? { ...r, status: 'done' as const, endedAt: NOW - i } : r))
+  const crew = crewOf(input('manyAgents', { runs })), cost = () => ({ host: HOST_MAX / 40, engine: ENGINE_MAX / 40 })
+  const need = crew.agents.find(a => a.state === 'need')!.id, failed = crew.agents.find(a => a.state === 'failed')!.id
+  for (const more of [[], ['running'], ['ended'], ['ended', 'running']]) {
+    const ids = paneLayout(crew, { ...STATES.manyAgents.ui, shut: [], more }, noLoops, cost).map(idOf)
+    expect([ids.includes(need), ids.includes(failed)]).toEqual([true, true])
+  }
+})

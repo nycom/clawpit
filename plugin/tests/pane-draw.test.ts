@@ -349,7 +349,11 @@ test('pane: "+N more" presses to show its section first, with a hover and an alt
   const pressed = find(paneTree({ ...v, ui: { ...v.ui, more: ['running'] } }), 'more-running')!
   expect(inner(pressed).press).toBeUndefined(); expect(inner(pressed).hover).toBeUndefined()
   expect(String(inner(pressed).alt)).toMatch(/^\d+ more agents, more than the pane can draw$/)
-  expect(words(pressed)).toBe(words(more))
+  // Its words change too, so a press that shows no more does not read as one still to make.
+  expect(words(pressed)).toMatch(/^\+\d+ more, too many to show$/); expect(words(more)).toMatch(/^\+\d+ more$/)
+  // One more is one agent.
+  const ones = Array.from({ length: v.crew.agents.length }, (_, k) => find(paneTree(withAgents(v, a => a.slice(0, a.length - k))), 'more-running')).filter(m => m && /^1 /.test(String(inner(m).alt)))
+  expect(ones.length).toBeGreaterThan(0); expect(String(inner(ones[0]!).alt)).toBe('1 more agent. Shows them')
 })
 
 test('pane: the helpers toggle is a 24px hit target; its drawing keeps its place', () => {

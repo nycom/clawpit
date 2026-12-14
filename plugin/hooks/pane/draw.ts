@@ -554,8 +554,8 @@ const drawItem = (item: PaneItem, W: number, now: number, still: boolean, edge =
     // A press lays the section out first, so its rows show and the other sections give way; pressed, the line says the
     // pane's bounds still cut it. 24 tall for the hit target, the words where the 22 px line had them.
     case 'more': {
-      const what = `${item.count} more ${item.section === 'background' ? 'background tasks' : 'agents'}`
-      return image(`more-${item.section}`, { source: doc(W, 24, text(CRAB + GAP, 15, 'muted', 12, `+${item.count} more`)), width: n(W), height: 24,
+      const what = `${item.count} more ${item.section === 'background' ? 'background task' : 'agent'}${item.count === 1 ? '' : 's'}`
+      return image(`more-${item.section}`, { source: doc(W, 24, text(CRAB + GAP, 15, 'muted', 12, `+${item.count} more${item.all ? ', too many to show' : ''}`)), width: n(W), height: 24,
         ...(item.all ? { alt: `${what}, more than the pane can draw` } : { alt: `${what}. Shows them`, press: `more:${item.section}`, hover: true }) }, false)
     }
     case 'empty': {

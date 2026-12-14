@@ -68,10 +68,10 @@ export const paneLayout = (crew: Crew, ui: Ui, loops: LoopPlan, cost: (item: Pan
     ...g.body.filter(p => p.fixed).map(p => p.item)])]
   // ROOT: the pane's own Box around the items, its key and the JSON between them, which no item's cost holds.
   let used = reserved.map(cost).reduce((a, c) => ({ host: a.host + c.host, engine: a.engine + c.engine }), ROOT)
-  // A section whose "+N more" was pressed takes the room first; the others follow in pane order. Within a section the
-  // first row that does not fit ends it.
-  const pressed = (g: Group) => !!ui.more?.includes(g.name), fits = new Set<Part>()
-  for (const g of [...groups.filter(pressed), ...groups.filter(g => !pressed(g))]) {
+  // Needs you and Failed take the room first, then a section whose "+N more" was pressed, then the rest in pane order, so
+  // a press never cuts an alert. Within a section the first row that does not fit ends it.
+  const pressed = (g: Group) => !!ui.more?.includes(g.name), alert = (g: Group) => g.name === 'need' || g.name === 'failed', fits = new Set<Part>()
+  for (const g of [...groups.filter(alert), ...groups.filter(g => !alert(g) && pressed(g)), ...groups.filter(g => !alert(g) && !pressed(g))]) {
     for (const p of g.body) {
       if (p.fixed) continue
       const c = cost(p.item)
