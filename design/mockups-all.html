@@ -97,7 +97,8 @@ body{margin:0;background:var(--page);color:var(--ink);font:14px/1.5 -apple-syste
 .cpt svg{display:block}
 /* BUILD Compact chip states (2026-12-14): sent or compacted, a check and the chip dimmed, inert; failed, a cross in er on needTint, a press retries. The word and the width never change. A 24 unit hit target: transparent below the drawn 18 */
 .cpt.wt{opacity:.55;cursor:default}
-.cpt{position:relative}.cpt::after{content:'';position:absolute;left:0;top:0;bottom:-6px;width:max(100%,24px)}
+.cpt{position:relative}.cpt::after{content:'';position:absolute;left:0;top:0;bottom:-6px;width:max(100%,24px)}.line .cpt::after{top:-3px;bottom:-3px} /* the line centres its items: the band splits 3/3 */
+.cpt:not(.wt):hover{box-shadow:inset 0 0 0 18px var(--wash)} /* hover: a second wash on the chip itself, never the band */
 /* ALIGN N2: one needs-you beat, 1.2s stepped, for chip, pane row and the folded crab */
 .pulse{animation:pulse 1.2s steps(2) infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 3px color-mix(in srgb,var(--red) 35%,transparent)}}
@@ -341,13 +342,13 @@ const rank=a=>a.prop==='wait'?0:a.prop==='fail'?1:2;
    them from the right; the folded agents and plan rank just under context; the extras fill what is left. */
 const pace=(p,g)=>{const x=Math.round(p/g*100);return `on pace for ${x>200?'200%+':`${x}%`}`}; /* BUILD: the build's pace words */
 /* BUILD Limit resets (2026-11-23): calm, when it resets leads; ahead of pace, the pace leads; the second clause drops first */ const R5='4:40pm',R7='Tue 9:00am',limSo=(ahead,p,r)=>ahead?p:`resets ${r}`; /* at the mockup's widths the second clause has dropped, as in the build */
-/* BUILD Compact chip states, the 70% band's word, the so-what's "turns left", no auto-compact percent under the value, the grey arc in words (2026-12-14) */
+/* BUILD Compact chip states, the 70% band's word, the so-what's "~7 left", no auto-compact percent under the value, the grey arc in words (2026-12-14) */
 const cptOf=(c,s,iconOnly)=>{const alarm=s.ctx>=90,cm=s.cmp,waits=cm==='sent'||cm==='compacted',loud=cm==='failed'||alarm&&!waits;
  const aria=cm==='failed'?'Compact failed: nothing to compact. Runs /compact again':cm==='sent'?'Compact sent':cm==='compacted'?'Compacted, waiting for the next reading':alarm?'Compact context now':'Compact context: runs /compact';
  return `<span class="cpt${loud?' al':''}${waits?' wt':''}" role="button" tabindex="0" aria-label="${aria}" data-act="compact"><span style="color:${cm==='failed'?c.er:waits?c.mu:tier(c,s.ctx)};display:inline-flex">${cm==='failed'?ICON.cross12:waits?ICON.check12:ICON.squeeze}</span>${iconOnly?'':'compact'}</span>`};
 function columns(c,s,L,mode){const C=[],alarm=s.ctx>=90,ctc=tier(c,s.ctx);
  const cpt=s.ctx>=50?cptOf(c,s,0):''; /* BUILD Compact chip */
- C.push({k:'context',pr:100,lab:!alarm&&s.ctx>=70?'context · filling':'context',tip:`${s.ctx}% used: ${s.msgs}% messages, ${s.ctx-s.msgs}% system, tools and memory`,d:dial(c,s.ctx,ctc,{base:s.ctx-s.msgs,label:'context'}),val:`<b style="${alarm?`color:${c.er}`:''}">${s.ctx}%</b>${cpt}`,so:alarm?`<span style="color:${c.er}">${s.ctx>=97?'auto-compacts next turn':'auto-compacts at 97%'}</span>`:s.turns<3?'learning your pace':`~${s.ctx>50?7:11} turns left · ${s.msgs}% msgs`});
+ C.push({k:'context',pr:100,lab:!alarm&&s.ctx>=70?'context · filling':'context',tip:`${s.ctx}% used: ${s.msgs}% messages, ${s.ctx-s.msgs}% system, tools and memory`,d:dial(c,s.ctx,ctc,{base:s.ctx-s.msgs,label:'context'}),val:`<b style="${alarm?`color:${c.er}`:''}">${s.ctx}%</b>${cpt}`,so:alarm?`<span style="color:${c.er}">${s.ctx>=97?'compacts next turn':'auto-compacts at 97%'}</span>`:s.turns<3?'learning your pace':`~${s.ctx>50?7:11} left · ${s.msgs}% msgs`});
  if(s.busy)C.push({k:'turn',pr:50,lab:'this turn',val:'<b>1:42</b>',so:`<span style="color:${c.okt}">+38</span> −6 · ≈$0.42`});
  const h5a=s.h5>s.p5,d7a=s.d7>s.p7,h5hot=s.h5>=50||h5a,d7hot=s.d7>=50||d7a,h5c=s.h5>=80||h5a?c.wa:c.ac,d7c=s.d7>=80||d7a?c.wa:c.ac;
  C.push({k:'5h',hot:h5hot,pr:96,lab:'5h limit',d:dial(c,s.h5,h5c,{ghost:s.p5,label:'5 hour limit'}),val:`<b style="${h5c===c.wa?`color:${c.wa}`:''}">${s.h5}%</b>`,so:`<span style="${h5a?`color:${c.wa}`:''}">${limSo(h5a,pace(s.h5,s.p5),R5)}</span>`,pct:s.h5,col:h5c,gh:s.p5,ahead:h5a});
@@ -442,13 +443,13 @@ const vars=(c,th)=>`--g:${c.g};--p:${c.p};--pb:${c.pb};--fg:${c.fg};--mu:${c.mu}
 /* BUILD Context column states (?state=context, 2026-12-14): the context column alone, at rest, filling, after a press, failed and in alarm */
 function ctxSpec(c){const fig=(cap,body)=>`<figure><figcaption>${cap}</figcaption>${body}</figure>`;
  const cell=o=>{const s={...ST,...o},x=columns(c,s,A,'full')[0];return `<div class="demo"><div class="grid" style="grid-template-columns:auto"><div class="cell" title="${x.tip}"><div class="lab">${x.lab}</div><div class="val">${x.d}${x.val}</div><div class="so el">${x.so}</div></div></div></div>`};
- return fig('<b>At rest, 58%.</b> Hover reads the grey arc: 58% used: 34% messages, 24% system, tools and memory. "~7 turns left" is what remains, not the session\'s turns so far.',cell({}))
+ return fig('<b>At rest, 58%.</b> Hover reads the grey arc: 58% used: 34% messages, 24% system, tools and memory. "~7 left" is the turns that remain; the alt says "about 7 turns left".',cell({}))
  +fig('<b>Filling, 75%.</b> Amber and a word: the label reads "context · filling", and so does the alt.',cell({ctx:75}))
  +fig('<b>Sent.</b> After a press, while /compact is queued or running: a check, the chip dimmed, the same word and width. A press does nothing.',cell({ctx:75,cmp:'sent'}))
  +fig('<b>Compacted, waiting for the next reading.</b> An auto compaction left 62%; the chip stays sent until the window refills or you prompt.',cell({ctx:62,cmp:'compacted'}))
  +fig('<b>Failed.</b> The compaction was skipped or the command failed: a cross in er; the alt names the reason. A press tries again; the next changed reading clears it. Still, no pulse.',cell({ctx:92,cmp:'failed'}))
  +fig('<b>Alarm, 92%.</b> The value and so-what turn er; the chip is er 600 on needTint.',cell({ctx:92}))
- +fig('<b>At or past the auto-compact percent, 98%.</b> No percent under the value: "auto-compacts next turn".',cell({ctx:98}))}
+ +fig('<b>At or past the auto-compact percent, 98%.</b> No percent under the value: "compacts next turn", no wider than "auto-compacts at 97%".',cell({ctx:98}))}
 function spec(c){const f=A.find(a=>a.prop==='fail'),h=A.find(hard),F={a:f,txt:`${f.t} failed`,alert:1},H={a:h,txt:`${h.t} · ${h.tries} failed tries`,warn:1},n=A.length;
  const fig=(cap,body)=>`<figure><figcaption>${cap}</figcaption>${body}</figure>`;
  const two=(armed)=>`<div class="demo">${chip(f,c,armed)}</div><div class="demo">${mascot(F,c,M,n,armed)}<span style="${faceStyle(F,c)}">${F.txt}</span></div>`;
