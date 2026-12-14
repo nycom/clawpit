@@ -948,6 +948,19 @@ test('pane: a cut session question keeps its full words in a title; a whole one 
   expect(tip(52)).toBeUndefined()
 })
 
+test('pane: a session question wraps over both lines at every width, a long path too; a cut one keeps its words in the title and the alt', () => {
+  const qs = [QUESTION, 'plugin/hooks/pane/very-long-file-name-for-the-layout-engine.ts: may I delete it and its tests?', 'Delete supercalifragilisticexpialidocious-and-then-some-more?']
+  for (const q of qs) for (let columns = 28; columns <= 60; columns++) {
+    const v = paneViewOf('sessionNeed', { columns }), row = find(paneTree({ ...v, crew: { ...v.crew, sessionNeed: { ...v.crew.sessionNeed!, question: q } } }), 'session')!
+    const lines = [...src(row).matchAll(/<text x="[\d.]+" y="(37|53)" class="er" font-size="12" font-weight="600">([^<]*)<\/text>/g)].map(m => unescape(m[2]!))
+    const whole = lines.join(' ') === q || lines.join('') === q
+    // Two lines, unless the question fits on one; never a first line left empty.
+    expect([columns, q, lines.length]).toEqual([columns, q, whole && lines.length === 1 ? 1 : 2])
+    expect(String(inner(row).alt)).toContain(q)
+    if (!whole) expect(unescape(src(row).match(/<title>([^<]*)<\/title>/)?.[1] ?? '')).toBe(q)
+  }
+})
+
 test('pane: the session row sits with the waiting agents by wait and takes the one ring when it waited longest', () => {
   const v = paneViewOf('sessionNeedCrew'), t = paneTree(v), k = keys(t)
   expect(k.indexOf('session')).toBeLessThan(k.indexOf('row-e2e')); expect(k.indexOf('sec-need')).toBeLessThan(k.indexOf('session'))

@@ -152,6 +152,11 @@ const whyLines = (s: string, w1: number, w2: number): [string, string] => {
   const words = s.split(' ').filter(Boolean)
   let k = 0, first = ''
   for (let w = words[k]; w !== undefined && textWidth(first ? `${first} ${w}` : w, 12, 600) <= w1; w = words[++k]) first = first ? `${first} ${w}` : w
+  // A first word too long for line 1 (a path, say) breaks where line 1 ends, so the why still fills both lines.
+  const long = !first && words[0] ? [...words[0]] : []
+  let c = 0
+  while (c < long.length && textWidth(long.slice(0, c + 1).join(''), 12, 600) <= w1) c++
+  if (c >= MIN_CUT) { first = long.slice(0, c).join(''); words[0] = long.slice(c).join('') }
   const rest = words.slice(k).join(' '), second = rest ? fit(rest, w2, 12, 600) : ''
   if (!rest || second) return [first, second]
   const handed = first && fit(`${first}…`, w1, 12, 600)   // the dropped line's ellipsis goes back to line 1
