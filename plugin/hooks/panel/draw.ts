@@ -16,7 +16,11 @@ export { image, type El }
 export type PanelView = { stats: Stats; crew: Crew; ui: Ui; loops: LoopPlan; busy: boolean; armed: boolean; bodyColumns: number; now: number; settles: Record<string, Settle>; still?: boolean
   planGrow?: boolean    // the plan bar's fills grow: only while the plan is new
   alone?: true          // drawn by the gauges plugin, which has no Agents pane: the session column presses nothing
-  faults?: { count: number; site: string; message: string } }   // errors the hooks caught since the plugin loaded, and the first: in the toggle's alt, before any alert
+  faults?: { count: number; site: string; message: string }   // errors the hooks caught since the plugin loaded, and the first: in the toggle's alt, before any alert
+  compact?: 'sent' | 'compacted' | { failed: string } }         // the chip's /compact: queued or running, a compaction that stands, or why it failed
+// The chip's state from a plugin's memory: sent first (a press clears a failure), then a failure, then a compaction that stands.
+export const compactState = (sent: boolean, failed: string | null, compacted: boolean): Pick<PanelView, 'compact'> =>
+  sent ? { compact: 'sent' } : failed !== null ? { compact: { failed } } : compacted ? { compact: 'compacted' } : {}
 
 // ---------- text ----------
 // shortcut: the kit's width table runs up to ~10% short of SF Pro, so drawn widths add 10%; drop SLACK once the table is measured.
@@ -160,22 +164,28 @@ const columnImage = (key: ColumnKey, c: Cell, w: number, first: boolean): El => 
 // From 50% context, a drawn chip right of the value on the value's line: its own pressable Client, placed over the
 // column's free part so the image and its baseline stay as they are (a zone in the image would take the so-what's clicks).
 // The word never changes and the width is budgeted at the alarm's weight, so the chip never reflows the columns.
+// After a press it looks sent (a check, dimmed) until the compaction is read; a failed one shows a cross in er. Nothing loops.
 // `cells` / `iconCells`: how wide the column must be to hold it whole, or its icon alone.
-const COMPACT_H = 18, COMPACT_W = 6 + 12 + 4 + widthOf('compact', 11, 600) + 6, COMPACT_ICON_W = 20
-const compactImage = (v: PanelView, iconOnly: boolean): El => {
-  const ctx = v.stats.context!, w = +(iconOnly ? COMPACT_ICON_W : COMPACT_W).toFixed(2)
-  const alt = ctx.alarm ? `Compact context now: ${contextText(ctx, v.stats.session.turns)}` : 'Compact context: runs /compact'
-  const body = `<rect x="0" y="0" width="${w}" height="${COMPACT_H}" rx="6" class="${ctx.alarm ? 'needTint' : 'wash'}"/>`
-    + at(iconOnly ? 4 : 6, 3, icon('squeeze', 12, `s-${contextTone(v.stats)}`))
-    + (iconOnly ? '' : text(22, 12.5, 'compact', 11, ctx.alarm ? 'er' : 'muted', ctx.alarm ? { w: 600 } : {}))
-  return image('compact', { source: doc(w, COMPACT_H, body), alt, width: w, height: COMPACT_H, press: 'compact', hover: true }, false)
+const COMPACT_H = 18, COMPACT_W = 6 + 12 + 4 + widthOf('compact', 11, 600) + 6, COMPACT_ICON_W = 20, COMPACT_HIT = 24
+const compactImage = (v: PanelView, iconOnly: boolean, line = false): El => {
+  const ctx = v.stats.context!, w = +(iconOnly ? COMPACT_ICON_W : COMPACT_W).toFixed(2), st = v.compact
+  const failed = typeof st === 'object' ? clean(st.failed, 120) : null, waits = st === 'sent' || st === 'compacted', loud = failed !== null || (ctx.alarm && !waits)
+  const alt = failed !== null ? `Compact failed: ${failed}. Runs /compact again` : st === 'sent' ? 'Compact sent' : st === 'compacted' ? 'Compacted, waiting for the next reading'
+    : ctx.alarm ? `Compact context now: ${contextText(ctx, v.stats.session.turns)}` : 'Compact context: runs /compact'
+  const chip = `<rect x="0" y="0" width="${w}" height="${COMPACT_H}" rx="6" class="${loud ? 'needTint' : 'wash'}"/>`
+    + at(iconOnly ? 4 : 6, 3, icon(failed !== null ? 'cross' : waits ? 'check' : 'squeeze', 12, `s-${failed !== null ? 'er' : waits ? 'muted' : contextTone(v.stats)}`))
+    + (iconOnly ? '' : text(22, 12.5, 'compact', 11, loud ? 'er' : 'muted', loud ? { w: 600 } : {}))
+  // A 24 by 24 hit target at least: the band is transparent below the chip in the column, so under its Box's top it does
+  // not move; the line centres its items, so there it is split above and below.
+  const hw = Math.max(w, COMPACT_HIT), body = at(0, line ? (COMPACT_HIT - COMPACT_H) / 2 : 0, waits ? `<g opacity=".55">${chip}</g>` : chip)
+  return image('compact', { source: doc(hw, COMPACT_HIT, body), alt, width: hw, height: COMPACT_HIT, press: 'compact', ...(waits ? {} : { hover: true }) }, false)
 }
 const compactOf = (v: PanelView, c: Cell): { el: (iconOnly: boolean) => El; cells: number; iconCells: number } | null => {
   const ctx = v.stats.context
   if (!ctx || Math.round(ctx.pct) < 50) return null
   const left = Math.ceil((FIRST_X + (c.art ? c.art.w + 6 : 0) + widthOf(c.value, 16, 600) + 4) / CELL_PX)
   const el = (iconOnly: boolean): El => ({ type: 'Box', props: { key: 'compact-at', position: 'absolute', left, top: 1 }, children: [compactImage(v, iconOnly)] })
-  return { el, cells: left + Math.ceil(COMPACT_W / CELL_PX), iconCells: left + Math.ceil(COMPACT_ICON_W / CELL_PX) }
+  return { el, cells: left + Math.ceil(COMPACT_W / CELL_PX), iconCells: left + Math.ceil(Math.max(COMPACT_ICON_W, COMPACT_HIT) / CELL_PX) }
 }
 
 // ---------- the agents crab: who it dresses as, and what it says ----------
@@ -497,7 +507,7 @@ const oneLineRow = (v: PanelView): El => {
       const c = stats.context, value = c ? pctOf(c.pct) : '—'
       items.push(lineItem('col-context', contextDial(v, true), 25.5, [[value, c?.alarm ? 'er' : 'fg', 600], [' context', 'muted']], withAction(contextAlt(stats), 'context'), true, { press: 'context' }))
       // In alarm the line keeps the way out, as the columns do: the compact chip, its icon alone.
-      if (c?.alarm) items.push(compactImage(v, true))
+      if (c?.alarm) items.push(compactImage(v, true, true))
     } else if (part === '5h' || part === '7d') {
       const l = limitOf(stats, part)!, so = limitSo(l, v.now)
       items.push(lineItem(`col-${part}`, limitDial(v, part, l, true), 25.5, [[pctOf(l.pct), limitTone(l) === 'warn' ? 'warn' : 'fg', 600], [` ${part}`, 'muted']],

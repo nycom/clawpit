@@ -229,6 +229,28 @@ test('gauges: after a compaction the person\'s own prompt makes the chip send ag
   await ui.unmount()
 })
 
+test('gauges: the compact chip looks sent after a press, failed when the compaction is skipped, and compacted when it stands', async ($, on) => {
+  let release = () => {}, skip = true
+  setup(on, { usage: { ...USAGE, context: { window: 200_000, tokens: 180_000, percent: 90 } }, run: () => new Promise<void>(r => { release = r }) })
+  on('session.compact', () => (skip ? { skip: 'nothing to compact' } : { messages: MSG, tokensAfter: 150_000 }) as never)
+  on('prompt.submit', (_$, e) => ({ text: e.text }))
+  await start($)
+  const ui = await band($)
+  const chip = async () => imageOf((await all(ui)).find(n => n.key === 'compact'))!.alt
+  const tick = () => new Promise(r => (globalThis as unknown as { setTimeout: (f: (v?: unknown) => void, ms: number) => void }).setTimeout(r, 0))
+  await pressAt(ui, 'compact'); await tick()
+  expect(await chip()).toBe('Compact sent')
+  await $.session.compact({ trigger: 'manual', messages: MSG } as never)
+  expect(await chip()).toBe('Compact failed: nothing to compact. Runs /compact again')
+  release(); await tick()
+  skip = false
+  await $.session.compact({ trigger: 'manual', messages: MSG } as never)
+  expect(await chip()).toBe('Compacted, waiting for the next reading')
+  await $.prompt.submit({ text: 'go', wait: false, origin: { kind: 'composer' } } as never)
+  expect(await chip()).toBe('Compact context: runs /compact')   // 75% after: the chip stays, calm
+  await ui.unmount()
+})
+
 test('gauges: a /clear or a /resume starts the readings over; a compaction, a start-up and a branch keep them', async ($, on) => {
   const w = setup(on, { usage: QUIET })
   on('classic.SessionStart', () => ({}))

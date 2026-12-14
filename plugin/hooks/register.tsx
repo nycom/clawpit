@@ -4,7 +4,7 @@ import type { BgRow, Offer, SavvyNeed, SavvyRun, Settle, Stats, TestStat, Ui } f
 import { backgroundOf, bgVisible, crewOf, isActiveBg, needOf } from './model'
 import { pickLoops } from './loops'
 import { moving, nextSize, parseSize, settle } from './panel/fold'
-import { panelTree, type PanelView } from './panel/draw'
+import { compactState, panelTree, type PanelView } from './panel/draw'
 import type { El } from './draw'
 import { benchTree, paneTree, type PaneView } from './pane/draw'
 import { emptyFacts, isEdit, linesOf, onThink, onTool, type Facts } from './track/activity'
@@ -77,6 +77,7 @@ type Mem = {
   promptAt: number                                // the person's last prompt: a failed background row shows until the next one
   compactSent: boolean                            // the chip's /compact waits to run: a press sends nothing
   compacted: boolean                              // a compaction stands, and no real count or own prompt since: a press sends nothing
+  compactFailed: string | null                    // why the chip's last /compact failed or was skipped, until a retry, a changed reading or a compaction
   stopping: Set<string>                           // background row hashes whose Stop call is running
   bgLatest: BgRow[]                               // savvy's background rows as its last write, from the observer or boot
   ticker: Timer | null
@@ -95,7 +96,7 @@ type Mem = {
 }
 export const fresh = (): Mem => ({
   facts: emptyFacts(), logs: {}, seen: [], parents: {}, spawns: {}, history: {}, recorded: new Set(), turn: emptyTurn(), tests: null,
-  ctx: {}, ctxHistory: [], limits: [], settles: {}, planSince: null, needShown: false, bgShown: false, stopped: new Map(), promptAt: 0, compactSent: false, compacted: false,
+  ctx: {}, ctxHistory: [], limits: [], settles: {}, planSince: null, needShown: false, bgShown: false, stopped: new Map(), promptAt: 0, compactSent: false, compacted: false, compactFailed: null,
   stopping: new Set(), bgLatest: [], ticker: null, period: 0, wake: null, restore: false, paneAsked: false, benchReg: null, setupReg: null,
   bench: null, offers: [], showCost: true, hour12: false, savvyRows: true, refused: new Set(),
 })
@@ -114,6 +115,7 @@ export const reset = () => { mem.ticker?.cancel(); mem.wake?.cancel(); mem = fre
 // What a test reads to check a reset, and only that; `reset` is exported for that test too.
 export const memory = (): Mem => mem
 
+const reasonOf = (err: unknown) => (err instanceof Error ? err.message : String(err)) || 'no reason given'
 const usdOf = (u: { cost?: { usd: number } }) => u.cost?.usd ?? null
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter(x => x !== id) : [...list, id])
@@ -122,7 +124,10 @@ const statsOf = (now: number, code: Stats['code']): Stats =>
   ({ context: contextOf(mem.ctx, mem.ctxHistory), limits: paceOf(mem.limits, now), turn: mem.turn.turn, tests: mem.tests, session: mem.turn.session, code })
 
 const takeUsage = (u: { context: CtxInput; rateLimits: SessionRateLimit[]; cost?: { usd: number } }) => {
+  const was = mem.ctx
   mem.ctx = { percent: u.context.percent, tokens: u.context.tokens, window: u.context.window, breakdown: u.context.breakdown }
+  // A failed compact shows until the reading changes.
+  if (mem.ctx.percent !== was.percent || usedOf(mem.ctx) !== usedOf(was)) mem.compactFailed = null
   // A real count comes only from a response after the compaction: the window has refilled.
   if (u.context.tokens !== undefined) mem.compacted = false
   mem.limits = u.rateLimits
@@ -530,8 +535,12 @@ export const register: Register = (on, options) => {
     if (e.agentId !== undefined || e.trigger === 'precompute') return out
     mem.compactSent = false
     mem.compacted = out.messages !== undefined
+    // A /compact that was skipped or refused shows on the chip; one that stands clears it.
+    const skipped = (out as { skip?: unknown }).skip
+    if (mem.compacted) mem.compactFailed = null
+    else if (e.trigger === 'manual' && skipped !== undefined) mem.compactFailed = String(skipped) || 'skipped'
     const after = out.messages ? out.tokensAfter : undefined
-    if (after === undefined) return out
+    if (after === undefined) { await writeTick($); return out }
     try { await boot($); mem.ctx = afterCompaction(mem.ctx, after); await writeStats($); await retick($) } catch (err) { fault('session.compact', err) }
     return out
   })
@@ -574,9 +583,10 @@ export const register: Register = (on, options) => {
         // Read the time first: `mem` is taken where the assignment starts, and a reset during the await would swap it.
         const at = await $.clock.now()
         mem.promptAt = at
+        const stood = mem.compacted
         mem.compacted = false
         takeBackground(rows)
-        if (rows.some(r => r.state === 'failed' && (r.endedAt ?? r.startedAt) > was)) await writeTick($)
+        if (stood || rows.some(r => r.state === 'failed' && (r.endedAt ?? r.startedAt) > was)) await writeTick($)
       }
     } catch (err) { fault('prompt.submit', err) }
     return next(e)
@@ -684,9 +694,12 @@ export const register: Register = (on, options) => {
       else if (press === 'compact') {
         if (!mem.compactSent && !mem.compacted) {
           mem.compactSent = true
+          mem.compactFailed = null
           void $.command.run({ command: press })
-            .then(() => { mem.compactSent = false; return measure($) }, err => { mem.compactSent = false; fault('press: command', err) })
+            .then(() => { mem.compactSent = false; return measure($) },
+              err => { mem.compactSent = false; mem.compactFailed = reasonOf(err); fault('press: command', err); return writeTick($) })
             .catch(err => fault('press: compact reread', err))
+          await writeTick($)   // the chip looks sent
         }
       }
       else if (press === 'usage' || press === 'context') void $.command.run({ command: press }).catch(err => fault('press: command', err))
@@ -747,7 +760,8 @@ export const view = async ($: EngineInterface, bodyColumns: number): Promise<{ p
   const loops = pickLoops(crew, u, busy, armed, animations)
   return {
     panel: { stats: s, crew, ui: u, loops, busy, armed, bodyColumns, now, settles: animations ? moving(mem.settles, now) : {}, still: !animations,
-      planGrow: animations && mem.planSince !== null && now - mem.planSince < MOTION.fillMs, ...(caught.summary() ? { faults: caught.summary()! } : {}) },
+      planGrow: animations && mem.planSince !== null && now - mem.planSince < MOTION.fillMs, ...(caught.summary() ? { faults: caught.summary()! } : {}),
+      ...compactState(mem.compactSent, mem.compactFailed, mem.compacted) },
     pane: { crew, ui: u, loops, columns: bodyColumns, now, session: s.session, still: !animations, offer: mem.offers[0] ?? null, showCost: mem.showCost, background: shownBg, hour12: mem.hour12, offsetMin: zoneOf(now), savvyMissing: await savvyMissing($, await contractWritten($)) },
   }
 }

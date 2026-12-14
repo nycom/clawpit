@@ -91,7 +91,7 @@ test('panel: from 50% context a compact chip sits in the context column, its own
   expect(find(atContext(49), 'compact')).toBeUndefined()
   for (const t of [atContext(50), panelTree(viewOf('hydra')), panelTree(viewOf('context90'))]) {
     const col = find(t, 'col-context')!, chip = find(col, 'compact')!
-    expect(chip.type).toBe('Client'); expect(chipOf(t)).toMatchObject({ press: 'compact', hover: true, height: 18 })
+    expect(chip.type).toBe('Client'); expect(chipOf(t)).toMatchObject({ press: 'compact', hover: true, height: 24 })
     // No extra row; the image fills the column and keeps its one press, with no zone that could run /compact.
     expect(keys(t)).not.toContain('compact')
     const img = propsOf(imgOf(col, 'col-context')!) as { width: number; press?: string; zones?: unknown }
@@ -140,12 +140,12 @@ test('panel: at rest the chip word is muted 400 on the wash; in alarm er 600 on 
 
 test('panel: where the column cannot give the chip its cells, the chip is the icon alone', () => {
   const t = atContext(60, false, 30), chip = chipOf(t)!
-  expect(chip.width).toBe(20); expect(words(chip.source)).toBe(''); expect(chip.source).toContain('<path class="s-accent"')
+  expect(chip.width).toBe(24); expect(words(chip.source)).toBe(''); expect(chip.source).toContain('<path class="s-accent"')
   expect(chipFits(t)).toBe(true)
   expect(chip.alt).toBe('Compact context: runs /compact')
   // Nor does the whole chip take a warning's first clause: there the chip is its icon and the 7d warning stays.
   const code = panelTree(viewOf('codeColumns', { bodyColumns: 60 }))
-  expect(chipOf(code)!.width).toBe(20); expect(lastText(sourceOf(code, 'col-7d'))).toBe('on pace for 131%')
+  expect(chipOf(code)!.width).toBe(24); expect(lastText(sourceOf(code, 'col-7d'))).toBe('on pace for 131%')
 })
 
 test('panel: a looping client has the same props one second later', () => {
@@ -624,7 +624,7 @@ const colWidth = (t: El, k: string) => find(t, k)!.props!.width as number
 test('panel: at 60 cells the 7d warning so-what survives beside the compact chip, its icon alone', () => {
   for (const s of ['hydra', 'failed'] as const) {
     const t = panelTree(viewOf(s, { bodyColumns: 60 }))
-    expect(chipOf(t)!.width).toBe(20); expect(chipOf(t)!.press).toBe('compact')
+    expect(chipOf(t)!.width).toBe(24); expect(chipOf(t)!.press).toBe('compact')
     expect(lastText(sourceOf(t, 'col-7d'))).toBe('on pace for 131%')
     expect(cols(t).reduce((a, k) => a + colWidth(t, k), 0)).toBeLessThanOrEqual(60 - 4)
   }
@@ -644,14 +644,14 @@ test('panel: spare width goes to the column whose clauses would drop, warn first
   const calm = { ...v.stats, limits: v.stats.limits.map(l => (l.kind === 'seven_day' ? { ...l, ahead: false } : l)) }
   const hot = at(v.stats)
   expect(colWidth(hot, 'col-session')).toBe(14); expect(lastText(sourceOf(hot, 'col-session'))).toBe('last turn $2.46'); expect(sum(hot)).toBe(60 - 4)
-  expect(chipOf(hot)!.width).toBe(20)
+  expect(chipOf(hot)!.width).toBe(24)
   expect(lastText(sourceOf(hot, 'col-7d'))).toBe('on pace for 131%')
   // Folded at 78 cells no column has slack left for the chip: the amber warning is the last to give, so the whole chip
   // would cost another column its value and the chip is its icon alone.
   const folded = (stats: typeof v.stats) => panelTree(viewOf('hydra', { bodyColumns: 78, stats, ui: { ...v.ui, size: 'gauges' } }))
   const warm = folded(v.stats), still = folded(calm)
   expect(sum(still)).toBe(78 - 4); expect(sum(warm)).toBeLessThanOrEqual(78 - 4)
-  expect(lastText(sourceOf(warm, 'col-7d'))).toBe('on pace for 131%'); expect(chipOf(warm)!.width).toBe(20)
+  expect(lastText(sourceOf(warm, 'col-7d'))).toBe('on pace for 131%'); expect(chipOf(warm)!.width).toBe(24)
   // With the limit calm, the lowest priority column gives instead: the 7d limit, and the chip is whole.
   expect(colWidth(still, 'col-7d')).toBe(13); expect(lastText(sourceOf(still, 'col-7d'))).toBe(''); expect(words(chipOf(still)!.source)).toBe('compact')
 })
@@ -923,7 +923,7 @@ test('panel: caught errors are counted in the toggle\'s alt with the first one, 
 
 // The 70% band is amber and a word (2026-12-14): the label reads "context · filling" and the alts say it. Alarm keeps its own words.
 test('panel: from 70% the context column says "filling" in words, not colour alone', () => {
-  const label = (t: El) => words([...sourceOf(t, 'col-context').matchAll(/<text[^>]*y="11"[^>]*>(.*?)<\/text>/g)][0]![1])
+  const label = (t: El) => words([...sourceOf(t, 'col-context').matchAll(/<text[^>]*y="11"[^>]*>(.*?)<\/text>/g)][0]?.[1] ?? '')
   const alt = (t: El) => propsOf(imgOf(t, 'col-context')!).alt
   const calm = atContext(69.4), warm = atContext(69.6), alarm = atContext(92, true)
   expect(label(calm)).toBe('context'); expect(alt(calm)).not.toContain('filling')
@@ -949,10 +949,47 @@ test('panel: the context column explains its grey arc in its alt and a tooltip',
 test('panel: the whole chip never costs the folded agents column its label, count or alert', () => {
   const v = viewOf('sizeGauges')
   const at = (bodyColumns: number) => panelTree(viewOf('sizeGauges', { bodyColumns, stats: { ...v.stats, context: { ...v.stats.context!, pct: 60, alarm: false } } }))
-  const texts = (t: El) => [...sourceOf(t, 'col-agents').matchAll(/<text[^>]*>(.*?)<\/text>/g)].map(m => words(m[1]))
-  expect(chipOf(at(30))!.width).toBe(20)
+  const texts = (t: El) => [...sourceOf(t, 'col-agents').matchAll(/<text[^>]*>(.*?)<\/text>/g)].map(m => words(m[1] ?? ''))
+  expect(chipOf(at(30))!.width).toBe(24)
   for (let bodyColumns = 28; bodyColumns <= 60; bodyColumns++) {
     const t = at(bodyColumns), seen = texts(t)
     expect([bodyColumns, seen[0], seen.includes('4'), seen.some(x => x.endsWith('needs you'))]).toEqual([bodyColumns, 'agents', true, true])
   }
+})
+
+// After a press the chip looks sent until the compaction is read; a failed one shows a cross in er. The word and the width
+// never change, and nothing loops (2026-12-14).
+test('panel: the compact chip looks sent after a press, and failed when the compact failed', () => {
+  const v = viewOf('hydra')
+  const chipAt = (compact: PanelView['compact'], alarm = false, bodyColumns = 96) =>
+    chipOf(panelTree(viewOf('hydra', { bodyColumns, compact, stats: { ...v.stats, context: { ...v.stats.context!, pct: alarm ? 92 : 60, alarm } } })))!
+  const rest = chipAt(undefined), sent = chipAt('sent'), done = chipAt('compacted', true), failed = chipAt({ failed: 'nothing to compact' }, true)
+  for (const c of [sent, done, failed]) {
+    expect([c.width, words(c.source), c.press]).toEqual([rest.width, 'compact', 'compact'])
+    expect(c.source).not.toContain('animation')
+  }
+  for (const c of [sent, done]) {
+    expect(c.source).toContain(icon('check', 12, 's-muted')); expect(c.source).not.toContain('squeeze')
+    expect(c.source).toContain('opacity=".55"'); expect(c.source).toContain('class="wash"'); expect(c.hover).toBeUndefined()
+  }
+  expect(sent.alt).toBe('Compact sent'); expect(done.alt).toBe('Compacted, waiting for the next reading')
+  expect(failed.source).toContain(icon('cross', 12, 's-er')); expect(failed.source).toContain('class="needTint"'); expect(failed.source).not.toContain('opacity')
+  expect(failed.alt).toBe('Compact failed: nothing to compact. Runs /compact again'); expect(failed.hover).toBe(true)
+  expect(chipAt({ failed: 'refused' }).source).toMatch(/<text class="er"[^>]*font-weight="600">compact</)
+  // The icon alone takes the same states, in the narrow column and on the line.
+  expect(chipAt('sent', false, 30).source).toContain(icon('check', 12, 's-muted'))
+  const line = lineView('context90', { compact: { failed: 'refused' } }), lineChip = propsOf(imgOf(line, 'compact')!)
+  expect(lineChip.source).toContain(icon('cross', 12, 's-er')); expect(lineChip.alt).toBe('Compact failed: refused. Runs /compact again')
+})
+
+// The chip is drawn 18 tall but pressed on a 24 by 24 target at least: transparent below it in the column (its Box stays at
+// top 1, so the drawing does not move), centred on the line.
+test('panel: the compact chip is a 24 unit hit target around the drawn 18 unit chip', () => {
+  for (const [t, y] of [[atContext(60), 0], [atContext(60, false, 30), 0], [lineView('context90'), 3]] as const) {
+    const chip = propsOf(imgOf(t, 'compact')!) as ReturnType<typeof propsOf> & { height: number }
+    expect([chip.height, chip.width >= 24]).toEqual([24, true])
+    expect(chip.source).toContain(`<g transform="translate(0 ${y})"><rect x="0" y="0" width=`)
+    expect(chip.source).toMatch(/<rect x="0" y="0" width="[\d.]+" height="18" rx="6"/)
+  }
+  expect(find(find(atContext(60), 'col-context')!, 'compact-at')!.props).toMatchObject({ top: 1 })
 })
