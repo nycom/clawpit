@@ -70,7 +70,7 @@ const limitSo = (l: LimitStat, now: number) => {
 // What a press does, said at the end of the alt: a column that presses looks like one that does not.
 const ACTION: Record<string, string> = { context: 'Runs /context', usage: 'Runs /usage', costs: 'Opens the cost list' }
 const withAction = (alt: string, press?: string) => (press && ACTION[press] ? `${alt}. ${ACTION[press]}` : alt)
-const contextTone = (stats: Stats) => { const c = stats.context; return !c ? 'accent' : c.alarm ? 'er' : c.pct >= 70 ? 'warn' : 'accent' }
+const contextTone = (stats: Stats) => { const c = stats.context; return !c ? 'accent' : c.alarm ? 'er' : Math.round(c.pct) >= 70 ? 'warn' : 'accent' }   // the shown value
 const pctOf = (n: number) => `${Math.round(n)}%`
 const contextDial = (v: PanelView, small = false) => {
   const c = v.stats.context
@@ -163,7 +163,7 @@ const compactImage = (v: PanelView, iconOnly: boolean): El => {
 }
 const compactOf = (v: PanelView, c: Cell): { el: (iconOnly: boolean) => El; cells: number; iconCells: number } | null => {
   const ctx = v.stats.context
-  if (!ctx || ctx.pct < 50) return null
+  if (!ctx || Math.round(ctx.pct) < 50) return null
   const left = Math.ceil((FIRST_X + (c.art ? c.art.w + 6 : 0) + widthOf(c.value, 16, 600) + 4) / CELL_PX)
   const el = (iconOnly: boolean): El => ({ type: 'Box', props: { key: 'compact-at', position: 'absolute', left, top: 1 }, children: [compactImage(v, iconOnly)] })
   return { el, cells: left + Math.ceil(COMPACT_W / CELL_PX), iconCells: left + Math.ceil(COMPACT_ICON_W / CELL_PX) }

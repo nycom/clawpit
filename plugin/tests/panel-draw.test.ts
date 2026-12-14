@@ -108,6 +108,10 @@ test('panel: from 50% context a compact chip sits in the context column, its own
   expect(words(ctx)).toContain('auto-compacts at 97%'); expect(ctx).toMatch(/class="er"[^>]*>92%</)
 })
 
+test('panel: the chip and the warn tone go by the shown, rounded percent', () => {
+  expect(find(atContext(49.6), 'compact')).toBeDefined()   // reads 50%
+  expect(chipOf(atContext(69.6))!.source).toContain('<path class="s-warn"')   // reads 70%
+})
 test('panel: the chip icon takes the context dial\'s tone; the word stays "compact" at one width', () => {
   const widths = new Set<number>()
   for (const [pct, alarm, tone] of [[55, false, 'accent'], [75, false, 'warn'], [92, true, 'er']] as const) {

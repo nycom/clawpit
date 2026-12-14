@@ -1,9 +1,15 @@
 import { test, expect } from 'claude-code/testing'
-import { contextOf, contextText, pushTurn } from '../hooks/track/context'
+import { afterCompaction, contextOf, contextText, pushTurn } from '../hooks/track/context'
 
 const bd = (over: object) => ({ percentage: 58, totalTokens: 580_000, rawMaxTokens: 1_000_000, autoCompactThreshold: 970_000, isAutoCompactEnabled: true, categories: [{ name: 'Messages', tokens: 340_000, kind: 'used' }], ...over })
-test('context: the breakdown scale wins, with auto-compact percent and msgs share', () =>
-  expect(contextOf({ percent: 44, breakdown: bd({}) }, [])).toEqual({ pct: 58, msgsPct: 34, turnsLeft: null, autoPct: 97, alarm: false }))
+test('context: the real token count over the breakdown window, with auto-compact percent and msgs share', () =>
+  expect(contextOf({ percent: 44, tokens: 602_500, breakdown: bd({}) }, [])).toEqual({ pct: 60.25, msgsPct: 34, turnsLeft: null, autoPct: 97, alarm: false }))
+test('context: right after a compaction, with no real count yet, the breakdown estimate stands in', () =>
+  expect(contextOf({ breakdown: bd({ percentage: 12 }) }, [])!.pct).toBe(12))
+test('context: a real count past the window reads 100', () =>
+  expect(contextOf({ tokens: 1_200_000, breakdown: bd({}) }, [])!.pct).toBe(100))
+test('context: turns left counts down from the real count', () =>
+  expect(contextOf({ tokens: 700_000, breakdown: bd({}) }, [400_000, 450_000, 520_000, 580_000])!.turnsLeft).toBe(4))   // (970k-700k)/60k = 4.5
 test('context: without a breakdown the context percent is used', () =>
   expect(contextOf({ percent: 44 }, [])).toEqual({ pct: 44, msgsPct: null, turnsLeft: null, autoPct: null, alarm: false }))
 test('context: turns left is the room over the median growth', () =>
@@ -12,6 +18,16 @@ test('context: alarm at ninety, or seven under the threshold when that is lower'
   expect(contextOf({ breakdown: bd({ percentage: 90 }) }, [])!.alarm).toBe(true)
   expect(contextOf({ breakdown: bd({ percentage: 84, autoCompactThreshold: 900_000 }) }, [])!.alarm).toBe(true)   // autoPct 90 -> alarm at 83
 })
+test('context: the estimate wins when it is higher: the real count leaves out what came after the last request', () =>
+  expect(Math.abs(contextOf({ tokens: 560_000, breakdown: bd({}) }, [])!.pct - 58)).toBeLessThan(1e-9))
+test('context: a compaction sets the reading from its own size after, with no real count and no msgs share', () => {
+  const c = afterCompaction({ percent: 92, tokens: 920_000, window: 1_000_000, breakdown: bd({}) }, 18_000)
+  expect(c.tokens).toBeUndefined(); expect(c.percent).toBe(2)
+  expect(contextOf(c, [])).toMatchObject({ msgsPct: null, alarm: false }); expect(Math.abs(contextOf(c, [])!.pct - 1.8)).toBeLessThan(1e-9)
+  expect(contextOf(afterCompaction({ percent: 92, tokens: 184_000, window: 200_000 }, 18_000), [])!.pct).toBe(9)
+})
+test('context: the alarm goes by the shown, rounded value', () =>
+  expect(contextOf({ tokens: 896_000, breakdown: bd({ isAutoCompactEnabled: false }) }, [])!.alarm).toBe(true))   // 89.6 shows as 90%
 test('context: auto-compact off gives autoPct null', () => expect(contextOf({ breakdown: bd({ isAutoCompactEnabled: false, autoCompactThreshold: undefined }) }, [])!.autoPct).toBeNull())
 test('context: absent percent and no breakdown gives pct null', () => expect(contextOf({}, [])).toBeNull())
 test('context: a drop clears the history', () => expect(pushTurn([400_000, 450_000], 120_000)).toEqual([120_000]))

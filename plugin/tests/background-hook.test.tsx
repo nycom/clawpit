@@ -47,6 +47,13 @@ const pane = ($: $T) => $.ui.mount({ plugin: 'clawpit', surface: 'desktop', comp
 type Pane = Awaited<ReturnType<typeof pane>>
 const alts = async (ui: Pane) => ((await ui.findAll({})) as unknown as Node[])
   .flatMap(n => (n.type === 'Svg' ? [String(n.props.alt)] : n.type === 'Client' ? [String((n.props.props as { alt?: unknown } | undefined)?.alt)] : []))
+// Polls until `ok` holds, so a test waits on what the pane did rather than on a fixed delay a slow runner can outlast.
+const until = async (ok: () => boolean | Promise<boolean>, ms = 2000) => {
+  for (const end = Date.now() + ms; !(await ok());) {
+    if (Date.now() > end) throw new Error('until: timed out')
+    await new Promise(r => setTimeout(r, 5))
+  }
+}
 const stop = (ui: Pane, id: string) => ui.pointer({ type: 'down', x: 0, y: 0, button: 'left', in: `stop-${bgHash(id)}` })
 const prompt = ($: $T, kind: string) => $.prompt.submit({ text: 'go', wait: false, origin: { kind } } as never)
 // A running row's alt ends with its start as a clock time, in the machine's zone and 12/24 h: matched by shape.
@@ -156,6 +163,37 @@ test('background hook: a Stop on a task or cron that is already gone hides its r
   await ui.unmount()
 })
 
+test('background hook: an already-gone answer wrapped in the engine\'s tool_use_error tag still hides its row without a toast', { plugins: [savvy] }, async ($, on) => {
+  // As the desktop app answered a ■ on a deleted cron: "<tool_use_error>No scheduled job with id 'a6a31c15'</tool_use_error>".
+  const wrap = (m: string) => `<tool_use_error>${m}</tool_use_error>`
+  const said: Record<string, string> = {
+    b1: wrap('No task found with ID: b1'), b2: wrap('Task b2 is not running (status: killed)'), c1: wrap("No scheduled job with id 'c1'") }
+  const w = setup(on, (_$, e) => { const m = said[String(e.task_id ?? e.id)]; return { isError: true, result: m, text: m } })
+  await start($)
+  await setBg($, [task('b1', 'shell', 'npm run dev', 'running'), task('b2', 'monitor', 'watch CI', 'running'),
+    task('c1', 'cron', 'check CI', 'scheduled', { schedule: 'every 10 minutes' })])
+  const ui = await pane($)
+  for (const id of ['b1', 'b2', 'c1']) await stop(ui, id)
+  expect(w.toasts).toEqual([])
+  expect((await alts(ui)).some(a => ['npm run dev', 'watch CI', 'check CI'].some(t => a.startsWith(t)))).toBe(false)
+  await ui.unmount()
+})
+
+test('background hook: a wrapped still-running answer or a wrapped other error still toasts and keeps the row', { plugins: [savvy] }, async ($, on) => {
+  const said = ['<tool_use_error>Task b1 is not running (status: running)</tool_use_error>',
+    '<tool_use_error>Shell could not be signalled. No task found with ID: b9</tool_use_error>']
+  let n = 0
+  const w = setup(on, () => { const m = said[n++]; return { isError: true, result: m, text: m } })
+  await start($)
+  await setBg($, [task('b1', 'shell', 'npm run dev', 'running')])
+  const ui = await pane($)
+  await stop(ui, 'b1')
+  await stop(ui, 'b1')
+  expect(w.toasts).toEqual(said.map(m => `Couldn't stop npm run dev: ${m}`))
+  expect((await alts(ui)).some(a => a.startsWith('npm run dev'))).toBe(true)
+  await ui.unmount()
+})
+
 test('background hook: a deny always toasts, even one worded like an already-gone answer; a still-running answer toasts', { plugins: [savvy] }, async ($, on) => {
   let n = 0
   const w = setup(on, () => (n++ ? { isError: true, result: 'Task b1 is not running (status: running)', text: 'Task b1 is not running (status: running)' } : { deny: 'No task found with ID: b1' }))
@@ -196,14 +234,15 @@ test('background hook: a second press while a Stop is in flight calls the tool o
   await setBg($, [task('b1', 'shell', 'npm run dev', 'running')])
   const ui = await pane($)
   const first = stop(ui, 'b1'), second = stop(ui, 'b1')
-  await new Promise(r => setTimeout(r, 20))
+  await until(() => w.calls.length === 1)
   release()
   await Promise.all([first, second])
   expect(w.calls.length).toBe(1)
-  // The guard clears once the call ends: a later press reaches the tool again.
+  // The guard clears once the call ends: a later press reaches the tool again, once the pane draws the row back.
   await setBg($, [task('b1', 'shell', 'npm run dev', 'running', { startedAt: T0 + 1 })])
+  await until(async () => (await alts(ui)).some(a => a.startsWith('npm run dev')))
   const third = stop(ui, 'b1')
-  await new Promise(r => setTimeout(r, 20))
+  await until(() => w.calls.length === 2)
   release()
   await third
   expect(w.calls.length).toBe(2)

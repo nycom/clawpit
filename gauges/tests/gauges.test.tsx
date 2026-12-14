@@ -11,7 +11,7 @@ const USAGE = { startedAt: T0, context: { window: 200_000, percent: 55 }, rateLi
 const BAND = { bodyColumns: 120, hasSurvey: false, maxRows: 5 }
 
 // The engine beneath the gauges: a frozen clock, a store in memory, a usage reading, a record of commands and atom writes.
-const setup = (on: OnT, o: { store?: Record<string, unknown>; usage?: unknown } = {}) => {
+const setup = (on: OnT, o: { store?: Record<string, unknown>; usage?: unknown; run?: (command: string) => unknown } = {}) => {
   const clock = mock.clock(on, { now: T0 })
   const store = new Map<string, unknown>(Object.entries(o.store ?? {}))
   on('store.get', (_$, e) => ({ value: store.get(e.key) }))
@@ -23,7 +23,8 @@ const setup = (on: OnT, o: { store?: Record<string, unknown>; usage?: unknown } 
   on('turn.complete', () => ({ text: '' }))
   on('session.measure', (_$, e) => ({ changed: e.changed ?? [] }))
   const commands: string[] = []
-  on('command.run', (_$, e) => { commands.push(e.command); return { text: '' } })
+  // `run` answers a command in the test's place: it may hold it or throw.
+  on('command.run', async (_$, e) => { commands.push(e.command); await o.run?.(e.command); return { text: '' } })
   const writes: { key: string; value: unknown }[] = []
   on('state.set', (_$, e, next) => { if (e.plugin === 'clawpit-gauges') writes.push({ key: e.key, value: e.value }); return next(e) })
   on('ui.render', (h, e) => h.ui.resolve(e).Box({ key: 'beneath', children: [] }))
@@ -187,6 +188,47 @@ const DONE = (turnId: string, o: Record<string, unknown> = {}) => ({ reason: 'an
 const FRESH = { lastTurnUsd: null, turns: 0, tokens: 0, agentMs: 0 }
 const QUIET = { ...USAGE, rateLimits: [] }
 
+const MSG = [{ role: 'user', text: 'summary', toolUses: [] }]
+test('gauges: the compact chip sends once while it waits and not over a compaction; the compaction\'s own size shows at once', async ($, on) => {
+  let release = () => {}
+  const w = setup(on, { usage: { ...USAGE, context: { window: 200_000, tokens: 180_000, percent: 90 } }, run: () => new Promise<void>(r => { release = r }) })
+  // The engine installs the compaction after the hooks return: the usage still reads 90% here.
+  on('session.compact', () => ({ messages: MSG, tokensAfter: 16_000 }) as never)
+  await start($)
+  const ui = await band($)
+  const alt = async () => imageOf((await all(ui)).find(n => n.type === 'Box' && n.key === 'col-context')!.children[0] as Node)!.alt
+  // The test types carry no timers; the runner has them. A macrotask lets the queued command run.
+  const tick = () => new Promise(r => (globalThis as unknown as { setTimeout: (f: (v?: unknown) => void, ms: number) => void }).setTimeout(r, 0))
+  await pressAt(ui, 'compact'); await tick(); await pressAt(ui, 'compact'); await tick()
+  expect(w.commands).toEqual(['compact'])
+  await $.session.compact({ trigger: 'manual', messages: MSG } as never)
+  expect(await alt()).toMatch(/\b8%/)
+  w.setUsage({ ...USAGE, context: { window: 200_000, percent: 60 } })   // installed, before the next response: no real count
+  release(); await tick()
+  await pressAt(ui, 'compact'); await tick()
+  expect(w.commands).toEqual(['compact'])   // the last thing in the conversation is a compaction
+  w.setUsage({ ...USAGE, context: { window: 200_000, tokens: 150_000, percent: 75 } })   // refilled, with no prompt from the person
+  await $.session.measure({ changed: ['context'] } as never)
+  await pressAt(ui, 'compact'); await tick()
+  expect(w.commands).toEqual(['compact', 'compact'])
+  await ui.unmount()
+})
+
+test('gauges: after a compaction the person\'s own prompt makes the chip send again', async ($, on) => {
+  const w = setup(on, { usage: { ...USAGE, context: { window: 200_000, tokens: 180_000, percent: 90 } } })
+  on('session.compact', () => ({ messages: MSG, tokensAfter: 120_000 }) as never)
+  on('prompt.submit', (_$, e) => ({ text: e.text }))
+  await start($)
+  const ui = await band($)
+  await $.session.compact({ trigger: 'auto', messages: MSG } as never)
+  await pressAt(ui, 'compact')
+  expect(w.commands).toEqual([])
+  await $.prompt.submit({ text: 'go', wait: false, origin: { kind: 'composer' } } as never)
+  await pressAt(ui, 'compact')
+  expect(w.commands).toEqual(['compact'])
+  await ui.unmount()
+})
+
 test('gauges: a /clear or a /resume starts the readings over; a compaction, a start-up and a branch keep them', async ($, on) => {
   const w = setup(on, { usage: QUIET })
   on('classic.SessionStart', () => ({}))
@@ -222,12 +264,13 @@ test('gauges: a /clear or a /resume starts the readings over; a compaction, a st
 
 test('gauges: the context history starts over on a /clear, not on a compaction', async ($, on) => {
   const breakdown = { percentage: 30, totalTokens: 60_000, rawMaxTokens: 200_000, isAutoCompactEnabled: false, categories: [] }
-  const w = setup(on, { usage: { ...USAGE, context: { window: 200_000, percent: 30, breakdown } } })
+  const context = { window: 200_000, percent: 30, tokens: 60_000, breakdown }
+  const w = setup(on, { usage: { ...USAGE, context } })
   on('classic.SessionStart', () => ({}))
   const turnsLeft = () => (w.last('stats') as StatsW).context?.turnsLeft
   let n = 0
   const turnAt = async (totalTokens: number) => {
-    breakdown.totalTokens = totalTokens
+    breakdown.totalTokens = totalTokens; context.tokens = totalTokens
     await $.session.measure({ changed: ['context'] } as never)
     await $.turn.start({ text: 'go', turnId: `t${++n}` } as never)
     await $.turn.complete(DONE(`t${n}`) as never)
