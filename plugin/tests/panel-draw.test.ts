@@ -76,9 +76,9 @@ test('panel: no plan and line size shows the session cost', () => {
 test('panel: the column count follows the cells', () => {
   expect(cols(panelTree(viewOf('hydra', { bodyColumns: 46 }))).length).toBe(3)
   expect(cols(panelTree(viewOf('hydra', { bodyColumns: 88 }))).length).toBe(6)
-  // Below 50% context, so no compact chip widens the context column: it takes the one cell its whole so-what needs over the share.
+  // Below 50% context, so no compact chip widens the context column: it takes the cells its whole so-what needs over the share.
   const v = viewOf('hydra'), box = find(panelTree(viewOf('hydra', { bodyColumns: 88, stats: { ...v.stats, context: { ...v.stats.context!, pct: 40 } } })), 'col-context')!
-  expect(box.props!.width).toBe(15); expect(propsOf(imgOf(box, 'col-context')!).width).toBe(15 * 8.5)
+  expect(box.props!.width).toBe(18); expect(propsOf(imgOf(box, 'col-context')!).width).toBe(18 * 8.5)
 })
 
 const atContext = (pct: number, alarm = false, bodyColumns = 96) => { const v = viewOf('hydra'); return panelTree(viewOf('hydra', { bodyColumns, stats: { ...v.stats, context: { ...v.stats.context!, pct, alarm } } })) }
@@ -333,14 +333,14 @@ test('panel: the folded alert line keeps " needs you" and " failed" whole and cu
 test('panel: a two-clause so-what drops whole clauses right to left, never cutting a number', () => {
   const v = viewOf('hydra'), soOf = (t: El, key: string) => lastText(sourceOf(t, key))
   // At 88 cells the tokens and session columns have cells to spare, so the long clause claims them.
-  const ctx = panelTree(viewOf('hydra', { bodyColumns: 88, stats: { ...v.stats, context: { ...v.stats.context!, turnsLeft: 123_456_789 } } }))
-  expect(soOf(ctx, 'col-context')).toBe('~123456789 turns · 34% msgs')
+  const ctx = panelTree(viewOf('hydra', { bodyColumns: 88, stats: { ...v.stats, context: { ...v.stats.context!, turnsLeft: 123_456 } } }))
+  expect(soOf(ctx, 'col-context')).toBe('~123456 turns left · 34% msgs')
   expect(soOf(ctx, 'col-turn')).toBe('+38 −6 · ≈$0.42')
   // Past those cells the long clause cannot claim, so it goes whole.
   // (The limits' reset clauses are left out here: they would claim the spare cells first.)
   const noResets = v.stats.limits.map(({ resetsAt: _, ...l }) => l)
-  const ctxWide = panelTree(viewOf('hydra', { bodyColumns: 60, stats: { ...v.stats, limits: noResets, context: { ...v.stats.context!, turnsLeft: 123_456_789_012 } } }))
-  expect(soOf(ctxWide, 'col-context')).toBe('~123456789012 turns')
+  const ctxWide = panelTree(viewOf('hydra', { bodyColumns: 60, stats: { ...v.stats, limits: noResets, context: { ...v.stats.context!, turnsLeft: 123_456_789 } } }))
+  expect(soOf(ctxWide, 'col-context')).toBe('~123456789 turns left')
   const ses = panelTree(viewOf('hydra', { bodyColumns: 76, stats: { ...v.stats, session: { ...v.stats.session, lastTurnUsd: 123_456_789 } } }))
   expect(soOf(ses, 'col-session')).toBe('last turn $123456789')
   // One clause that does not fit goes whole: never 'last turn $12…' nor 'last turn…'.
@@ -350,7 +350,7 @@ test('panel: a two-clause so-what drops whole clauses right to left, never cutti
   const turn = panelTree(viewOf('hydra', { bodyColumns: 88, stats: { ...v.stats, turn: { ...v.stats.turn!, costUsd: 123_456.78 } } }))
   expect(soOf(turn, 'col-turn')).toBe('+38 −6 · $123457')
   const r5 = `resets ${fmtReset(RESET_5H, NOW)}`, r7 = `resets ${fmtReset(RESET_7D, NOW)}`
-  const whole = ['~7 turns · 34% msgs', '~7 turns', 'auto-compacts at 97%', 'last turn $2.46', 'on pace for 58%', 'on pace for 131%', '+38 −6 · ≈$0.42', '+38 −6', '',
+  const whole = ['~7 turns left · 34% msgs', '~7 turns left', 'auto-compacts at 97%', 'last turn $2.46', 'on pace for 58%', 'on pace for 131%', '+38 −6 · ≈$0.42', '+38 −6', '',
     r5, `${r5} · on pace for 58%`, `on pace for 131% · ${r5}`, `on pace for 131% · ${r7}`]
   for (const s of ['hydra', 'context90', 'limitAhead'] as const) for (const bodyColumns of [46, 60, 88, 96]) {
     const t = panelTree(viewOf(s, { bodyColumns }))
@@ -633,16 +633,17 @@ test('panel: at 60 cells the 7d warning so-what survives beside the compact chip
 test('panel: spare width goes to the column whose clauses would drop, warn first', () => {
   const v = viewOf('hydra'), at = (stats: typeof v.stats) => panelTree(viewOf('hydra', { bodyColumns: 60, stats }))
   const sum = (t: El) => cols(t).reduce((a, k) => a + colWidth(t, k), 0)
-  // Below 50%, no chip: the even share (14) is one cell short for the context so-what, and the session column has cells over.
+  // Below 50%, no chip: the even share (14) is four cells short for the whole context so-what and no column has four over,
+  // so its msgs clause goes whole and every column keeps its share.
   const roomy = at({ ...v.stats, context: { ...v.stats.context!, pct: 40 } })
-  expect(colWidth(roomy, 'col-context')).toBe(15); expect(lastText(sourceOf(roomy, 'col-context'))).toBe('~7 turns · 34% msgs')
-  expect(colWidth(roomy, 'col-session')).toBe(13); expect(lastText(sourceOf(roomy, 'col-session'))).toBe('last turn $2.46')
+  expect(colWidth(roomy, 'col-context')).toBe(14); expect(lastText(sourceOf(roomy, 'col-context'))).toBe('~7 turns left')
+  expect(colWidth(roomy, 'col-session')).toBe(14); expect(lastText(sourceOf(roomy, 'col-session'))).toBe('last turn $2.46')
   expect(lastText(sourceOf(roomy, 'col-7d'))).toBe('on pace for 131%')
   expect(sum(roomy)).toBe(60 - 4)
   // With the chip no column has slack for its word: the session keeps its clause, the amber warning its cells, the chip its icon.
   const calm = { ...v.stats, limits: v.stats.limits.map(l => (l.kind === 'seven_day' ? { ...l, ahead: false } : l)) }
   const hot = at(v.stats)
-  expect(colWidth(hot, 'col-session')).toBe(13); expect(lastText(sourceOf(hot, 'col-session'))).toBe('last turn $2.46'); expect(sum(hot)).toBe(60 - 4)
+  expect(colWidth(hot, 'col-session')).toBe(14); expect(lastText(sourceOf(hot, 'col-session'))).toBe('last turn $2.46'); expect(sum(hot)).toBe(60 - 4)
   expect(chipOf(hot)!.width).toBe(20)
   expect(lastText(sourceOf(hot, 'col-7d'))).toBe('on pace for 131%')
   // Folded at 78 cells no column has slack left for the chip: the amber warning is the last to give, so the whole chip
@@ -688,8 +689,8 @@ test('panel: folded, a lone agent\'s column claims the cells for its whole name;
   const value = (t: El) => words([...sourceOf(t, 'mascot').matchAll(/<text[^>]*y="35"[^>]*>(.*?)<\/text>/g)][0][1])
   const slots = { 60: ['col-context', 'col-5h', 'col-7d', 'col-agents'], 96: ['col-context', 'col-5h', 'col-7d', 'col-session', 'col-tokens', 'col-agents'] }
   for (const bodyColumns of [60, 96] as const) for (const s of ['oneNeedsYou', 'oneRunning'] as const) expect(cols(panelTree(viewOf(s, { bodyColumns })))).toEqual(slots[bodyColumns])
-  // At 60 every column is at its floor: no spare cells, so the name is cut there and nothing else gives.
-  expect(value(panelTree(viewOf('oneNeedsYou', { bodyColumns: 60 })))).toMatch(/^e2e te.*…$/)
+  // At 52 there are no spare cells for the whole name, so it is cut there and nothing else gives.
+  expect(value(panelTree(viewOf('oneNeedsYou', { bodyColumns: 52 })))).toMatch(/^e2e te.*…$/)
   expect(value(panelTree(viewOf('oneNeedsYou', { bodyColumns: 96 })))).toBe('e2e tests')
   expect(value(panelTree(viewOf('oneRunning', { bodyColumns: 140 })))).toBe('savvy-progress implement')
 })

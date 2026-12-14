@@ -46,8 +46,9 @@ export const contextOf = (c: CtxInput, history: number[]): ContextStat | null =>
 
 export const contextText = (c: ContextStat | null, turns: number): string => {
   if (!c) return 'no reading yet'
-  if (c.alarm) return c.autoPct === null ? 'context nearly full' : `auto-compacts at ${c.autoPct}%`
+  // Never a percent under the shown value: at or past it, the next turn compacts.
+  if (c.alarm) return c.autoPct === null ? 'context nearly full' : Math.round(c.pct) >= c.autoPct ? 'auto-compacts next turn' : `auto-compacts at ${c.autoPct}%`
   if (turns < 3) return 'learning your pace'
   const msgs = c.msgsPct === null ? '' : `${c.msgsPct}% msgs`
-  return c.turnsLeft === null ? msgs : `~${c.turnsLeft} turns${msgs && ` · ${msgs}`}`
+  return c.turnsLeft === null ? msgs : `~${c.turnsLeft} turns left${msgs && ` · ${msgs}`}`
 }
