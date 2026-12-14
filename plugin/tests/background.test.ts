@@ -307,7 +307,7 @@ test('pane: the more line for background names background tasks', () => {
   const many = backgroundOf(Array.from({ length: 100 }, (_, i) => ({ id: `t${i}`, kind: 'shell', text: `job ${i}`, status: 'running', startedAt: NOW - i })))
   const v = paneViewOf('manyAgents', { background: many })
   const more = find(paneTree(v), 'more-background')
-  expect(alt(more)).toMatch(/^\d+ more background tasks$/)
+  expect(alt(more)).toMatch(/^\d+ more background tasks\. Shows them$/)
 })
 
 test('pane: the head is drawn as today with no agents and the crew bar is unchanged beside background rows', () => {

@@ -551,8 +551,13 @@ const drawItem = (item: PaneItem, W: number, now: number, still: boolean, edge =
     case 'kids': return kids(item, W, cost)
     case 'ended': return endedRow(item.agent, W, now, still, names)
     case 'bg': return bgRow(item.row, W, now, !!item.rule, clock)
-    case 'more': return image(`more-${item.section}`, { source: doc(W, 22, text(CRAB + GAP, 15, 'muted', 12, `+${item.count} more`)),
-      alt: `${item.count} more ${item.section === 'background' ? 'background tasks' : 'agents'}`, width: n(W), height: 22 }, false)
+    // A press lays the section out first, so its rows show and the other sections give way; pressed, the line says the
+    // pane's bounds still cut it. 24 tall for the hit target, the words where the 22 px line had them.
+    case 'more': {
+      const what = `${item.count} more ${item.section === 'background' ? 'background tasks' : 'agents'}`
+      return image(`more-${item.section}`, { source: doc(W, 24, text(CRAB + GAP, 15, 'muted', 12, `+${item.count} more`)), width: n(W), height: 24,
+        ...(item.all ? { alt: `${what}, more than the pane can draw` } : { alt: `${what}. Shows them`, press: `more:${item.section}`, hover: true }) }, false)
+    }
     case 'empty': {
       const [cw, ch] = SIZE.crab.L, x = (W - cw) / 2
       // The command goes to two lines, at its option, where the body is too narrow (6.7 px a character, as the drawer's error line).

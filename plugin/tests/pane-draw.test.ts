@@ -193,14 +193,14 @@ test('pane: a two-line question is cut with an ellipsis and fits the body width'
   for (const [, x, s] of lines) expect(+x + textWidth(unescape(s), 12, 600)).toBeLessThanOrEqual(width - 88 - 34)
 })
 
-test('pane: every press is one of the three pane forms', () => {
+test('pane: every press is one of the four pane forms', () => {
   for (const s of ['hydra', 'needsYou', 'failed', 'both', 'drawerOpen', 'helpers', 'manyAgents'] as const) {
     const t = paneTree(paneViewOf(s, { ui: { ...paneViewOf(s).ui, shut: [] } }))
     for (const c of clients(t)) {
       const press = inner(c).press
       // A walking helper crab loops without a press: helpers have no drawer.
       if (press === undefined) { expect(String(c.props!.key)).toMatch(/^crab-/); expect(src(c)).toContain('infinite'); continue }
-      expect(String(press)).toMatch(/^(row:|kids:).+$|^ended$/)
+      expect(String(press)).toMatch(/^(row:|kids:).+$|^ended$|^more:(need|failed|running|background|ended)$/)
     }
   }
 })
@@ -340,6 +340,16 @@ test('pane: past forty agents the crew bar is proportional runs by state, with e
   // Forty or fewer: a segment each, and no list.
   const few = paneTree(withAgents(v, a => a.slice(0, 40)))
   expect(bar(few).length).toBeGreaterThanOrEqual(40); expect(src(find(few, 'head'))).not.toContain('<title>')
+})
+
+test('pane: "+N more" presses to show its section first, with a hover and an alt that says so; once pressed it says the pane holds no more', () => {
+  const v = paneViewOf('manyAgents'), more = find(paneTree(v), 'more-running')!
+  expect(inner(more)).toMatchObject({ press: 'more:running', hover: true, height: 24 })
+  expect(String(inner(more).alt)).toMatch(/^\d+ more agents\. Shows them$/)
+  const pressed = find(paneTree({ ...v, ui: { ...v.ui, more: ['running'] } }), 'more-running')!
+  expect(inner(pressed).press).toBeUndefined(); expect(inner(pressed).hover).toBeUndefined()
+  expect(String(inner(pressed).alt)).toMatch(/^\d+ more agents, more than the pane can draw$/)
+  expect(words(pressed)).toBe(words(more))
 })
 
 test('pane: the helpers toggle is a 24px hit target; its drawing keeps its place', () => {

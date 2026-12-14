@@ -668,7 +668,7 @@ export const register: Register = (on, options) => {
 
   on('ui.close', { id: PANE_ID }, async ($, e, next) => {
     const out = await next(e)
-    try { await update($, ui, u => ({ ...u, paneOpen: false })) } catch (err) { fault('ui.close', err) }
+    try { await update($, ui, u => ({ ...u, paneOpen: false, more: [] })) } catch (err) { fault('ui.close', err) }
     return out
   })
 
@@ -697,6 +697,7 @@ export const register: Register = (on, options) => {
       else if (press === 'crew') await update($, ui, (u): Ui => ({ ...u, view: 'crew' }))
       else if (press === 'offer:yes' || press === 'offer:no') await answer($, press === 'offer:yes')
       else if (press.startsWith('kids:') && press.length > 5) { const id = press.slice(5); await update($, ui, u => ({ ...u, shut: toggle(u.shut, id) })) }
+      else if (/^more:(need|failed|running|background|ended)$/.test(press)) { const name = press.slice(5); await update($, ui, u => (u.more?.includes(name) ? u : { ...u, more: [...(u.more ?? []), name] })) }
       else if (press.startsWith('stop:') && press.length > 5) await stopBackground($, press.slice(5))
     } catch (err) { fault('press', err) }
     return {}
