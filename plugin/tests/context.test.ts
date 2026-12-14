@@ -18,6 +18,8 @@ test('context: alarm at ninety, or seven under the threshold when that is lower'
   expect(contextOf({ breakdown: bd({ percentage: 90 }) }, [])!.alarm).toBe(true)
   expect(contextOf({ breakdown: bd({ percentage: 84, autoCompactThreshold: 900_000 }) }, [])!.alarm).toBe(true)   // autoPct 90 -> alarm at 83
 })
+test('context: the alarm goes by the shown, rounded value', () =>
+  expect(contextOf({ tokens: 896_000, breakdown: bd({ isAutoCompactEnabled: false }) }, [])!.alarm).toBe(true))   // 89.6 shows as 90%
 test('context: auto-compact off gives autoPct null', () => expect(contextOf({ breakdown: bd({ isAutoCompactEnabled: false, autoCompactThreshold: undefined }) }, [])!.autoPct).toBeNull())
 test('context: absent percent and no breakdown gives pct null', () => expect(contextOf({}, [])).toBeNull())
 test('context: a drop clears the history', () => expect(pushTurn([400_000, 450_000], 120_000)).toEqual([120_000]))

@@ -30,7 +30,7 @@ export const contextOf = (c: CtxInput, history: number[]): ContextStat | null =>
     msgsPct: b && msgs ? Math.round(msgs.tokens / b.rawMaxTokens * 100) : null,
     turnsLeft: b ? turnsLeftOf(b, c.tokens ?? b.totalTokens, history) : null,
     autoPct,
-    alarm: pct >= Math.min(90, (autoPct ?? 97) - 7),
+    alarm: Math.round(pct) >= Math.min(90, (autoPct ?? 97) - 7),   // the shown value: 89.6 reads 90%
   }
 }
 
