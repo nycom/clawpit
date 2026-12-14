@@ -67,6 +67,14 @@ export const segBar = (segs: Seg[], widthPx: number, tier: 'full' | 'compact', g
   }).join('')
 }
 
+// Past this many segments a bar is a barcode, so it draws one proportional run per state instead, 8 tall: `parts` in order, each a
+// class and how many it counts.
+export const PARTS_PAST = 40
+export const runBar = (parts: [cls: string, k: number][], widthPx: number): string => {
+  const total = parts.reduce((s, [, k]) => s + k, 0) || 1, ws = parts.map(([, k]) => (widthPx * k) / total)
+  return parts.map(([c], i) => `<rect x="${n(ws.slice(0, i).reduce((a, b) => a + b, 0))}" y="0" width="${n(ws[i] ?? 0)}" height="8" rx="3" class="${c}"/>`).join('')
+}
+
 // Compact step blocks: 6px squares, gap 2.
 export const stepBlocks = (done: number, total: number, tone: Role | 'er'): string =>
   Array.from({ length: Math.max(0, total) }, (_, i) =>

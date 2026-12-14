@@ -1,5 +1,6 @@
 import { test, expect } from 'claude-code/testing'
-import { BUDGET, pickLoops } from '../hooks/loops'
+import { BUDGET, needArmed, pickLoops } from '../hooks/loops'
+import { IDLE_ARM_MS } from '../hooks/track/turn'
 import type { Crew, CrewAgent, CrewState, Ui } from '../types'
 
 let n = 0
@@ -125,11 +126,48 @@ test('loops: a session need that waited longest takes the one ring; the count st
   const both = pickLoops({ ...crewOf(waiter, ...rs), sessionNeed: { question: 'q', since: 100 } }, ui('full', true), true, false)
   expect(both.ring).toBe('session'); expect(both.count).toBe(one.count); expect(both.walkers).toEqual(one.walkers)
   expect(pickLoops({ ...crewOf(waiter, ...rs), sessionNeed: { question: 'q', since: 900 } }, ui('full', true), true, false).ring).toBe(waiter.id)
-  // Alone, idle: the ring and the chip pulse, nothing else; with the pane closed, the pulse alone.
+  // Alone, idle and armed: the ring and the chip pulse, nothing else; with the pane closed, the pulse alone.
   const alone = { ...crewOf(), sessionNeed: { question: 'q', since: 100 } }
-  expect(pickLoops(alone, ui('full', true), false, false)).toEqual({ walkers: [], chipPulse: true, ring: 'session', mascot: 'still', count: 2 })
-  expect(pickLoops(alone, ui('full', false), false, false)).toEqual({ walkers: [], chipPulse: true, ring: null, mascot: 'still', count: 1 })
-  expect(pickLoops(alone, ui('gauges', false), false, false).mascot).toBe('hop')
+  expect(pickLoops(alone, ui('full', true), false, true)).toEqual({ walkers: [], chipPulse: true, ring: 'session', mascot: 'still', count: 2 })
+  expect(pickLoops(alone, ui('full', false), false, true)).toEqual({ walkers: [], chipPulse: true, ring: null, mascot: 'still', count: 1 })
+  expect(pickLoops(alone, ui('gauges', false), false, true).mascot).toBe('hop')
+})
+
+test('loops: a need beats while a turn runs and for the armed idle window, then goes still; walkers stay two', () => {
+  const idle = (c: Crew) => (['full', 'gauges', 'line'] as const).flatMap(size => [true, false].map(pane => pickLoops(c, ui(size, pane), false, false)))
+  const still = { walkers: [], chipPulse: false, ring: null, mascot: 'still', count: 0 }
+  // Past the window, idle: the session's need or an agent's: nothing loops.
+  for (const c of [{ ...crewOf(), sessionNeed: { question: 'q', since: 100 } }, crewOf(agent('need'))])
+    for (const p of idle(c)) expect(p).toEqual(still)
+  // Busy or armed, it beats.
+  const c = crewOf(agent('need', { waitingSince: 1 }))
+  expect(pickLoops(c, ui('full', true), true, false).chipPulse).toBe(true)
+  expect(pickLoops(c, ui('full', true), false, true)).toMatchObject({ chipPulse: true, ring: c.agents[0]?.id })
+  expect(pickLoops(c, ui('gauges', false), false, true).mascot).toBe('hop')
+  // An agent still runs past the window: it walks, the need neither pulses nor rings nor hops, and the walkers stay two.
+  const live = crewOf(agent('need'), ...running(4))
+  for (const size of ['full', 'gauges', 'line'] as const) {
+    const p = pickLoops(live, ui(size, true), false, false)
+    expect([p.chipPulse, p.ring, p.mascot === 'hop', p.walkers.length]).toEqual([false, null, false, BUDGET.walkersOnBeat])
+  }
+})
+
+test('loops: a need arms from the turn\'s end or from when it appeared, whichever is later', () => {
+  const M = IDLE_ARM_MS, T = 1_000_000
+  // The turn's window still runs: armed whatever the need.
+  expect(needArmed(crewOf(), T, true)).toBe(true)
+  // No need, past the window: not armed.
+  expect(needArmed(crewOf(), T, false)).toBe(false)
+  // A session need that appeared 11 minutes after the turn ended arms for ten minutes from its appearance.
+  const late = { ...crewOf(), sessionNeed: { question: 'q', since: T } }
+  expect([needArmed(late, T, false), needArmed(late, T + M - 1, false), needArmed(late, T + M, false)]).toEqual([true, true, false])
+  // An agent's need, a helper's need: the newest arms.
+  const old = agent('need', { waitingSince: T - M }), fresh = agent('running', { helpers: [agent('need', { waitingSince: T })] })
+  expect(needArmed(crewOf(old), T, false)).toBe(false)
+  expect([needArmed(crewOf(old, fresh), T + M - 1, false), needArmed(crewOf(old, fresh), T + M, false)]).toEqual([true, false])
+  // Armed by its need, it beats with the turn's window gone; a failure beside it does not.
+  const p = pickLoops({ ...crewOf(agent('failed')), sessionNeed: { question: 'q', since: T } }, ui('gauges', true), false, false, true, needArmed(late, T, false))
+  expect([p.mascot, p.ring]).toEqual(['hop', 'session'])
 })
 
 test('loops: a session need and an agent that waited just as long: the tie goes to the session', () => {

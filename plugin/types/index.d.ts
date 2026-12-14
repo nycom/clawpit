@@ -52,7 +52,8 @@ export type Stats = { context: ContextStat | null; limits: LimitStat[]; turn: Tu
 
 export type ColumnKey = 'context' | 'turn' | '5h' | '7d' | 'plan' | 'session' | 'tests' | 'tokens' | 'agent' | 'reuse' | 'callers' | 'agents'
 export type Column = { key: ColumnKey; priority: number }
-export type Ui = { size: Size; open: string | null; shut: string[]; paneOpen: boolean; view?: 'crew' | 'costs' }   // view: the pane's; absent is crew
+// view: the pane's; absent is crew. more: the pane sections whose "+N more" was pressed, laid out first until the pane closes.
+export type Ui = { size: Size; open: string | null; shut: string[]; paneOpen: boolean; view?: 'crew' | 'costs'; more?: string[] }
 export type Mascot = 'hop' | 'sway' | 'walk' | 'still'
 export type LoopPlan = { walkers: string[]; chipPulse: boolean; ring: string | null; mascot: Mascot; count: number }   // ring: an agent id, or 'session'
 export type Settle = { from: number; to: number; at: number }   // at: when the value moved, so the sweep runs once

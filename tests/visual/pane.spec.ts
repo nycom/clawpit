@@ -62,7 +62,9 @@ test('pane: a held failure does not move in the pane', async ({ page }) => {
 
 for (const s of ['hydra', 'needsYou', 'both', 'helperNeedsYou', 'nestedHelper'] as const)
   test(`pane: ${s} loops match the plan and the budget`, async ({ page }) => {
-    const v = paneViewOf(s); await show(page, paneTree(v), { surface: 'pane', widthCells: 52, theme: 'dark', motion: true })
+    // Armed: within ten idle minutes of a turn, where a need still beats.
+    const f = paneViewOf(s), v = { ...f, loops: pickLoops(f.crew, f.ui, false, true) }
+    await show(page, paneTree(v), { surface: 'pane', widthCells: 52, theme: 'dark', motion: true })
     const l = await loops(page); expect(l.eased).toBe(0); expect(l.drawings).toBe(paneLoopCount(v)); expect(l.drawings).toBeGreaterThan(0)
     expect(l.drawings).toBeLessThanOrEqual(BUDGET.max)
   })
@@ -74,7 +76,9 @@ test('pane: every Svg and Client has a non-empty alt', () => {
 // The session's ring is the pane's one ring: stepped, counted, in the budget.
 for (const s of SESSION)
   test(`pane: ${s} loops match the plan and the budget, and every image has an alt`, async ({ page }) => {
-    const v = paneViewOf(s); await show(page, paneTree(v), { surface: 'pane', widthCells: 52, theme: 'dark', motion: true })
+    // Armed: within ten idle minutes of a turn, where a need still beats.
+    const f = paneViewOf(s), v = { ...f, loops: pickLoops(f.crew, f.ui, false, true) }
+    await show(page, paneTree(v), { surface: 'pane', widthCells: 52, theme: 'dark', motion: true })
     const l = await loops(page); expect(l.eased).toBe(0); expect(l.drawings).toBe(paneLoopCount(v)); expect(l.drawings).toBeGreaterThan(0)
     expect(l.drawings).toBeLessThanOrEqual(BUDGET.max)
     expect(alts(paneTree(v)).every(x => x.trim().length > 0)).toBe(true)
