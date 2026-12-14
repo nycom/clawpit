@@ -13,12 +13,13 @@ export type PaneItem =
   | { kind: 'kids'; parentId: string; count: number; failed: number; need?: number; shut: boolean; costUsd: number }   // costUsd: every helper beneath, nested ones too
   | { kind: 'ended'; agent: CrewAgent }
   | { kind: 'bg'; row: BgRow; rule?: true }   // rule: the hairline over the first waiting row, under rows that run or failed
-  | { kind: 'more'; section: SectionName; count: number }
+  | { kind: 'more'; section: SectionName; count: number; all?: true }   // all: pressed already, and the bounds still cut it
   | { kind: 'offer'; offer: Offer }
   | { kind: 'empty' }
 
 // The desktop drops a pane past 262,144 characters of JSON and the engine blanks Clients past 100,000; both with margin.
 export const HOST_MAX = 200_000, ENGINE_MAX = 90_000
+const ROOT = { host: 1_000, engine: 100 }
 
 type Size = { host: number; engine: number }
 // `agents`: how many agents (or background rows) the item shows, counted into `+N more` when it is cut.
@@ -65,20 +66,30 @@ export const paneLayout = (crew: Crew, ui: Ui, loops: LoopPlan, cost: (item: Pan
   // Fixed items and one `+N more` line per section are reserved first, so whatever is cut, the total stays in bounds.
   const reserved = [head, ...ask, ...groups.flatMap(g => [g.head, { kind: 'more', section: g.name, count: g.count } as PaneItem,
     ...g.body.filter(p => p.fixed).map(p => p.item)])]
-  let used = reserved.map(cost).reduce((a, c) => ({ host: a.host + c.host, engine: a.engine + c.engine }), { host: 0, engine: 0 })
+  // ROOT: the pane's own Box around the items, its key and the JSON between them, which no item's cost holds.
+  let used = reserved.map(cost).reduce((a, c) => ({ host: a.host + c.host, engine: a.engine + c.engine }), ROOT)
+  // Needs you and Failed take the room first, then a section whose "+N more" was pressed, then the rest in pane order, so
+  // a press never cuts an alert. Within a section the first row that does not fit ends it.
+  const pressed = (g: Group) => !!ui.more?.includes(g.name), alert = (g: Group) => g.name === 'need' || g.name === 'failed', fits = new Set<Part>()
+  for (const g of [...groups.filter(alert), ...groups.filter(g => !alert(g) && pressed(g)), ...groups.filter(g => !alert(g) && !pressed(g))]) {
+    for (const p of g.body) {
+      if (p.fixed) continue
+      const c = cost(p.item)
+      if (used.host + c.host > HOST_MAX || used.engine + c.engine > ENGINE_MAX) break
+      used = { host: used.host + c.host, engine: used.engine + c.engine }
+      fits.add(p)
+    }
+  }
   const out: PaneItem[] = [head, ...ask]
   for (const g of groups) {
     out.push(g.head)
     let hidden = -1
     for (const p of g.body) {
       if (hidden >= 0 && p.item.kind !== 'session') { hidden += p.agents; continue }
-      if (p.fixed) { out.push(p.item); continue }
-      const c = cost(p.item)
-      if (used.host + c.host > HOST_MAX || used.engine + c.engine > ENGINE_MAX) { hidden = p.agents; continue }
-      used = { host: used.host + c.host, engine: used.engine + c.engine }
-      out.push(p.item)
+      if (p.fixed || fits.has(p)) { out.push(p.item); continue }
+      hidden = p.agents
     }
-    if (hidden > 0) out.push({ kind: 'more', section: g.name, count: hidden })
+    if (hidden > 0) out.push({ kind: 'more', section: g.name, count: hidden, ...(pressed(g) ? { all: true as const } : {}) })
   }
   return out
 }

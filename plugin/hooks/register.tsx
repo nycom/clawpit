@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { ConfigValue, EngineInterface, Register, RenderElement, RenderInput, SessionRateLimit, Timer } from 'claude-code'
 import type { BgRow, Offer, SavvyNeed, SavvyRun, Settle, Stats, TestStat, Ui } from '../types'
 import { backgroundOf, bgVisible, crewOf, isActiveBg, needOf } from './model'
-import { pickLoops } from './loops'
+import { needArmed, pickLoops } from './loops'
 import { moving, nextSize, parseSize, settle } from './panel/fold'
 import { panelTree, type PanelView } from './panel/draw'
 import type { El } from './draw'
@@ -82,6 +82,7 @@ type Mem = {
   ticker: Timer | null
   period: number
   wake: Timer | null
+  needWake: Timer | null                          // a redraw when the session need's own beat window ends
   restore: boolean                                // this load has not taken the kept readings back yet; a reset drops them
   paneAsked: boolean                              // the pane opened by itself this session
   benchReg: Promise<unknown> | null
@@ -96,7 +97,7 @@ type Mem = {
 export const fresh = (): Mem => ({
   facts: emptyFacts(), logs: {}, seen: [], parents: {}, spawns: {}, history: {}, recorded: new Set(), turn: emptyTurn(), tests: null,
   ctx: {}, ctxHistory: [], limits: [], settles: {}, planSince: null, needShown: false, bgShown: false, stopped: new Map(), promptAt: 0, compactSent: false, compacted: false,
-  stopping: new Set(), bgLatest: [], ticker: null, period: 0, wake: null, restore: false, paneAsked: false, benchReg: null, setupReg: null,
+  stopping: new Set(), bgLatest: [], ticker: null, period: 0, wake: null, needWake: null, restore: false, paneAsked: false, benchReg: null, setupReg: null,
   bench: null, offers: [], showCost: true, hour12: false, savvyRows: true, refused: new Set(),
 })
 let mem = fresh()
@@ -110,7 +111,7 @@ let animations = true                           // the `animations` setting, rea
 // The engine blanks Clients past 100,000 characters; one bench crab's props are about 1,750.
 const BENCH_MAX = 48
 
-export const reset = () => { mem.ticker?.cancel(); mem.wake?.cancel(); mem = fresh(); booted = null; gen++ }
+export const reset = () => { mem.ticker?.cancel(); mem.wake?.cancel(); mem.needWake?.cancel(); mem = fresh(); booted = null; gen++ }
 // What a test reads to check a reset, and only that; `reset` is exported for that test too.
 export const memory = (): Mem => mem
 
@@ -554,7 +555,17 @@ export const register: Register = (on, options) => {
   // savvy's session need: the minute tick runs while it is set, started from this observer's `$`, never a render's.
   on('state.set', { plugin: 'savvy-progress', key: 'need' }, async ($, e, next) => {
     const out = await next(e)
-    try { await boot($); if (out.value?.isSet) { mem.needShown = !!needOf(e.value); await retick($) } } catch (err) { fault('need observer', err) }
+    try {
+      await boot($)
+      if (out.value?.isSet) {
+        const n = needOf(e.value), now = await $.clock.now()
+        mem.needShown = !!n
+        // An agent's need redraws on the 1 Hz tick of its running agent; the session's needs this wake to go still on time.
+        mem.needWake?.cancel()
+        mem.needWake = n && n.since + IDLE_ARM_MS > now ? $.clock.after(n.since + IDLE_ARM_MS - now, () => void writeTick($)) : null
+        await retick($)
+      }
+    } catch (err) { fault('need observer', err) }
     return out
   })
 
@@ -668,7 +679,7 @@ export const register: Register = (on, options) => {
 
   on('ui.close', { id: PANE_ID }, async ($, e, next) => {
     const out = await next(e)
-    try { await update($, ui, u => ({ ...u, paneOpen: false })) } catch (err) { fault('ui.close', err) }
+    try { await update($, ui, u => ({ ...u, paneOpen: false, more: [] })) } catch (err) { fault('ui.close', err) }
     return out
   })
 
@@ -697,6 +708,7 @@ export const register: Register = (on, options) => {
       else if (press === 'crew') await update($, ui, (u): Ui => ({ ...u, view: 'crew' }))
       else if (press === 'offer:yes' || press === 'offer:no') await answer($, press === 'offer:yes')
       else if (press.startsWith('kids:') && press.length > 5) { const id = press.slice(5); await update($, ui, u => ({ ...u, shut: toggle(u.shut, id) })) }
+      else if (/^more:(need|failed|running|background|ended)$/.test(press)) { const name = press.slice(5); await update($, ui, u => (u.more?.includes(name) ? u : { ...u, more: [...(u.more ?? []), name] })) }
       else if (press.startsWith('stop:') && press.length > 5) await stopBackground($, press.slice(5))
     } catch (err) { fault('press', err) }
     return {}
@@ -744,7 +756,7 @@ export const view = async ($: EngineInterface, bodyColumns: number): Promise<{ p
   if (s.context) mem.settles.context = settle(mem.settles.context, s.context.pct, now)
   for (const l of s.limits) { const k = l.kind === 'five_hour' ? '5h' : '7d'; mem.settles[k] = settle(mem.settles[k], l.pct, now) }
   mem.planSince = crew.plan ? mem.planSince ?? now : null
-  const loops = pickLoops(crew, u, busy, armed, animations)
+  const loops = pickLoops(crew, u, busy, armed, animations, needArmed(crew, now, armed))
   return {
     panel: { stats: s, crew, ui: u, loops, busy, armed, bodyColumns, now, settles: animations ? moving(mem.settles, now) : {}, still: !animations,
       planGrow: animations && mem.planSince !== null && now - mem.planSince < MOTION.fillMs, ...(caught.summary() ? { faults: caught.summary()! } : {}) },

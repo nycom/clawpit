@@ -1,7 +1,7 @@
 // The panel above the prompt as plain RenderElement data (design §7.3). Pure: no host imports.
 import type { ColumnKey, Crew, CrewAgent, ImageProps, LimitStat, LoopPlan, Plan, Settle, Stats, Ui } from '../../types'
 import { crab } from '../crab'
-import { dial, icon, segBar, toggleIcon } from '../icons'
+import { dial, icon, PARTS_PAST, runBar, segBar, toggleIcon } from '../icons'
 import { CELL_PX, FONT, LINE_CELL_PX, MOTION, SIZE, SURFACE, svg } from '../tokens'
 import { clip, fit as fitText, fmtAge, fmtClock, fmtCost, fmtDuration, fmtLeft, fmtReset, fmtTokens, oneLine, textWidth, xml } from '../text'
 import { alertsOf, helpersOf, sessionFirst } from '../model'
@@ -218,17 +218,21 @@ const sayFit = (f: Face, max: number, size: number) => {
   const bare = tail.replace(/^ · /, '').trim()
   return bare && widthOf(bare, size, f.w) <= max ? bare : ''
 }
-// The crab with its count badge at the bottom corner (N1), from two agents up: one needs no number. Returns the drawing and its box.
+// The crab with its count badge at the bottom corner (N1), from two agents up: one needs no number. In an alert the badge is
+// red and counts what needs you or failed, so "4" never reads as four waiting; calm, it counts the crew. Returns the drawing,
+// its box and the alt's count words.
 const BADGE_TEXT = `.bt{fill:${SURFACE.light}}@media (prefers-color-scheme: dark){.bt{fill:${SURFACE.dark}}}`
 const mascotArt = (crew: Crew, loops: LoopPlan, size: 'S' | 'M') => {
   const f = faceOf(crew), move = loops.mascot === 'hop' || loops.mascot === 'sway' ? loops.mascot : undefined, pad = move ? 3 : 0
-  const [cw, ch] = SIZE.crab[size], n = String(crew.agents.length), bw = Math.max(15, widthOf(n, 10, 700) + 6)
+  const k = crew.agents.length, al = alertsOf(crew), counted = `${k} ${k === 1 ? 'agent' : 'agents'}`
+  const said = f.alert && k > 1 ? [counted, al.need ? `${al.need} ${al.need === 1 ? 'needs' : 'need'} you` : '', al.failed ? `${al.failed} failed` : ''].filter(Boolean).join(', ') : counted
+  const [cw, ch] = SIZE.crab[size], n = String(f.alert ? al.need + al.failed : k), bw = Math.max(15, widthOf(n, 10, 700) + 6)
   const bx = cw + 7 - bw, by = ch + 3 - 15
-  const badge = crew.agents.length < 2 ? '' : `<rect x="${bx}" y="${by}" width="${bw}" height="15" rx="7.5" class="${f.alert ? 'red' : 'fg'}"/>`
+  const badge = k < 2 ? '' : `<rect x="${bx}" y="${by}" width="${bw}" height="15" rx="7.5" class="${f.alert ? 'red' : 'fg'}"/>`
     + `<text ${f.alert ? 'fill="#fff"' : 'class="bt"'} x="${bx + bw / 2}" y="${by + 11}" font-size="10" font-weight="700" text-anchor="middle">${n}</text>`
     + (f.alert ? '' : `<style>${BADGE_TEXT}</style>`)
   const body = at(-pad, -pad, crab({ role: f.a.role, prop: f.a.prop, walk: loops.mascot === 'walk', size, move })) + badge
-  return { f, body, w: cw + 7, h: ch + 3, animated: loops.mascot !== 'still' }
+  return { f, body, w: cw + 7, h: ch + 3, animated: loops.mascot !== 'still', said: k ? `${said}${f.alert && k > 1 ? ':' : ','} ` : '' }
 }
 
 // ---------- background work: not agents; with no agent and no session need, it alone reaches the pane ----------
@@ -249,9 +253,11 @@ const chipSays = (b: Bg, now: number): Run[][] => {
   const nx: Run | null = b.next ? [`${b.next.kind} ${nextIn(b, now)}`, 'muted'] : b.waiting ? [`${b.waiting} waiting`, 'muted'] : null
   return [clauses(r, nx, failedRun(b)), clauses(r, failedRun(b)), clauses(rn, failedRun(b))].filter(x => x.length)
 }
-// The one-line row: "4 · next 7m · 1 failed", the failed clause last; next drops first, then the count, then the icon stands bare.
+const tasks = (k: number) => (k === 1 ? 'task' : 'tasks')
+// The one-line row: "4 tasks · next 7m · 1 failed", the failed clause last; next drops first, then the count with its noun,
+// then the icon stands bare.
 const lineSays = (b: Bg, now: number): Run[][] => {
-  const a: Run | null = activeOf(b) ? [`${activeOf(b)}`, 'muted'] : null, nx: Run | null = b.next ? [`next ${nextIn(b, now).replace(/^in /, '')}`, 'muted'] : null
+  const a: Run | null = activeOf(b) ? [`${activeOf(b)} ${tasks(activeOf(b))}`, 'muted'] : null, nx: Run | null = b.next ? [`next ${nextIn(b, now).replace(/^in /, '')}`, 'muted'] : null
   return [clauses(a, nx, failedRun(b)), clauses(a, failedRun(b)), clauses(failedRun(b))].filter(x => x.length)
 }
 // The folded column's line under the count: "1 failed · next 7m", dropping whole from the right.
@@ -259,7 +265,6 @@ const underSays = (b: Bg, now: number): Run[][] => {
   const nx: Run | null = b.next ? [`next ${nextIn(b, now).replace(/^in /, '')}`, 'muted'] : null
   return b.failed || nx ? [clauses(failedRun(b), nx), clauses(failedRun(b))].filter(x => x.length) : [[['running or waiting', 'muted']]]
 }
-const tasks = (k: number) => (k === 1 ? 'task' : 'tasks')
 const bgAlt = (b: Bg, now: number) => (activeOf(b)
   ? `${activeOf(b)} background ${tasks(activeOf(b))} running or waiting${b.failed ? `, ${b.failed} failed` : ''}${b.next ? `, next: ${b.next.kind} ${nextIn(b, now)}` : ''}`
   : `${b.failed} failed background ${tasks(b.failed)}`)
@@ -288,7 +293,7 @@ const agentsColumn = (v: PanelView, w: number): El => {
   const body = `<rect class="track" x="0" y="0" width="1" height="${COL_H}"/>` + text(x0, 11, 'agents', 11, 'muted', { max })
     + at(x0, 15, m.body) + value
     + text(x0, 54, own ? fitTo(state, max, 11, m.f.w) : sayFit(m.f, max, 11), 11, m.f.tone, { w: m.f.w })
-  return image('mascot', { source: doc(w, COL_H, body, m.animated), alt: `Agents: show them all. ${n ? `${n} ${n === 1 ? 'agent' : 'agents'}, ` : ''}${m.f.say}`, width: w, height: COL_H, press: 'open' }, true)
+  return image('mascot', { source: doc(w, COL_H, body, m.animated), alt: `Agents: show them all. ${m.said}${m.f.say}`, width: w, height: COL_H, press: 'open' }, true)
 }
 
 // ---------- the toggle ----------
@@ -305,7 +310,7 @@ const spacer: El = { type: 'Box', props: { flexGrow: 1 } }
 
 // ---------- the plan row ----------
 const PHASES = ['plan', 'delegate', 'review', 'close'] as const
-const NAME_MIN_PX = 56, NAME_MAX_TASKS = 8, PARTS_PAST = 40, NEXT_MIN = 8
+const NAME_MIN_PX = 56, NAME_MAX_TASKS = 8, NEXT_MIN = 8
 // The plan bar's segment width and gap, and whether its segments have room to name their tasks.
 const segsOf = (n: number, W: number) => {
   const gap = Math.min(2, W / (n || 1) / 2), sw = (W - gap * (n - 1)) / (n || 1)
@@ -349,8 +354,7 @@ const planBar = (plan: Plan, W: number, grow: boolean): El => {
   const n = plan.tasks.length, count = (s: string) => plan.tasks.filter(t => t.state === s).length
   const list = taskList(plan), alt = `tasks: ${list}`
   if (n > PARTS_PAST) {
-    const live = n - count('done') - count('todo'), ws = [count('done'), live, count('todo')].map(k => (W * k) / n)
-    const body = ['ok', 'accent', 'track'].map((c, i) => `<rect x="${+ws.slice(0, i).reduce((a, b) => a + b, 0).toFixed(2)}" y="0" width="${+(ws[i] ?? 0).toFixed(2)}" height="8" rx="3" class="${c}"/>`).join('')
+    const body = runBar([['ok', count('done')], ['accent', n - count('done') - count('todo')], ['track', count('todo')]], W)
     return image('plan-bar', { source: doc(W, 8, withTip(list, body, Infinity)), alt, width: W, height: 8 }, true)
   }
   const { gap, sw, names } = segsOf(n, W)
@@ -512,7 +516,7 @@ const oneLineRow = (v: PanelView): El => {
     const m = mascotArt(crew, v.loops, 'S')
     const room = W - used - m.w - 6, say = room >= 40 ? sayFit(m.f, room, 13) : '', w = +(m.w + (say ? 6 + widthOf(say, 13, m.f.w) : 0)).toFixed(2)
     const body = at(0, 1, m.body) + (say ? text(m.w + 6, 18, say, 13, m.f.tone, { w: m.f.w }) : '')
-    children.push(image('mascot', { source: doc(w, LINE_H, body, m.animated), alt: `Agents: show them all. ${crew.agents.length ? `${crew.agents.length} ${crew.agents.length === 1 ? 'agent' : 'agents'}, ` : ''}${m.f.say}`, width: w, height: LINE_H, press: 'open' }, true))
+    children.push(image('mascot', { source: doc(w, LINE_H, body, m.animated), alt: `Agents: show them all. ${m.said}${m.f.say}`, width: w, height: LINE_H, press: 'open' }, true))
   }
   children.push(toggle(v))
   return { type: 'Box', props: { key: 'line', flexDirection: 'row', alignItems: 'center', gap: 1 }, children }

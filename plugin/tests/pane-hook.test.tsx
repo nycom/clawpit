@@ -206,6 +206,23 @@ test('pane hook: a worker that never reports a step still fills its drawer with 
   await ui.unmount()
 })
 
+test('pane hook: pressing "+N more" lays its section out first until the pane closes', { plugins: [savvy, person] }, async ($, on) => {
+  const w = setup(on)
+  await start($)
+  await setRuns($, Array.from({ length: 80 }, (_, i) => run(`m${i}`, `worker ${i + 1}`, { startedAt: T0 - 10_000 - i * 1_000, stepDone: i % 4, stepTotal: 4 })))
+  const ui = await pane($)
+  const more = async () => (await all(ui)).find(n => n.key === 'more-running')
+  const uiMore = () => (w.mine().filter(x => x.key === 'ui').at(-1)?.value as { more?: string[] } | undefined)?.more
+  expect((await more())?.type).toBe('Client')
+  await press(ui, 'more-running')
+  expect(uiMore()).toEqual(['running'])
+  // Running alone is past the bounds: the line stays, now plain, saying so.
+  expect((await svgAlt(ui, /more agents/))?.alt).toMatch(/^\d+ more agents, more than the pane can draw$/)
+  await closeByHand($)
+  expect(uiMore()).toEqual([])
+  await ui.unmount()
+})
+
 test('pane hook: pressing a row opens its drawer; pressing it again closes it; another row moves it', { plugins: [savvy, person] }, async ($, on) => {
   setup(on)
   await start($)
@@ -253,6 +270,8 @@ test('pane hook: pressing the helpers toggle and the Ended toggle fold and unfol
 test('pane hook: closing the pane clears paneOpen, and the ring leaves the loop count', { plugins: [savvy, person] }, async ($, on) => {
   const w = setup(on)
   await start($)
+  // A turn runs, so the need beats.
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
   await spawn($, 'fix the cache')
   await setRuns($, [run('w1', 'fix the cache', { blocked: 'Keep the old key?' })])
   const ui = await pane($)
@@ -305,7 +324,7 @@ test('pane hook: 80 agents mount within the bounds on desktop', { plugins: [savv
   const ui = await pane($)
   await press(ui, 'row-m0')
   expect((await svgAlt(ui, /^worker 1 log, /))?.alt).toMatch(/^worker 1 log, \S/)
-  expect((await svgAlt(ui, /more agents$/))?.alt).toMatch(/^\d+ more agents$/)
+  expect((await client(ui, 'more-running'))?.alt).toMatch(/^\d+ more agents\. Shows them$/)
   expect(JSON.stringify(await ui.drawn()).length).toBeLessThanOrEqual(200_000)
   await ui.unmount()
 })

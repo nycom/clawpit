@@ -193,14 +193,14 @@ test('pane: a two-line question is cut with an ellipsis and fits the body width'
   for (const [, x, s] of lines) expect(+x + textWidth(unescape(s), 12, 600)).toBeLessThanOrEqual(width - 88 - 34)
 })
 
-test('pane: every press is one of the three pane forms', () => {
+test('pane: every press is one of the four pane forms', () => {
   for (const s of ['hydra', 'needsYou', 'failed', 'both', 'drawerOpen', 'helpers', 'manyAgents'] as const) {
     const t = paneTree(paneViewOf(s, { ui: { ...paneViewOf(s).ui, shut: [] } }))
     for (const c of clients(t)) {
       const press = inner(c).press
       // A walking helper crab loops without a press: helpers have no drawer.
       if (press === undefined) { expect(String(c.props!.key)).toMatch(/^crab-/); expect(src(c)).toContain('infinite'); continue }
-      expect(String(press)).toMatch(/^(row:|kids:).+$|^ended$/)
+      expect(String(press)).toMatch(/^(row:|kids:).+$|^ended$|^more:(need|failed|running|background|ended)$/)
     }
   }
 })
@@ -325,6 +325,41 @@ test('pane: a waiting helper\'s segment in the crew bar is er, like a top-level 
   const reds = (v: ReturnType<typeof paneViewOf>) => src(find(paneTree(v), 'head')).match(/class="tint28-er"/g)?.length ?? 0
   expect(reds(waitingHelper())).toBe(reds(paneViewOf('hydra')) + 1)
   expect(reds(waitingHelper({}, 'Keep the old cache key?', true))).toBe(reds(paneViewOf('hydra')) + 2)
+})
+
+test('pane: past forty agents the crew bar is proportional runs by state, with each agent named in its alt and tooltip', () => {
+  const v = paneViewOf('manyAgents'), many = withAgents(v, a => a.map((x, i) => (i === 0 ? { ...x, state: 'need' as const, question: 'Which one?' } : x)))
+  const bar = (t: El) => src(find(t, 'head')).match(/<rect [^>]*height="8"[^>]*>/g) ?? []
+  const t = paneTree(many), head = find(t, 'head')!
+  // done, failed, needs you, live: four runs, not eighty segments.
+  expect(bar(t).map(r => /class="([^"]+)"/.exec(r)![1])).toEqual(['ok', 'er', 'er', 'accent'])
+  const width = (r: string) => Number(/width="([^"]+)"/.exec(r)![1]), W = 52 * 8.5
+  expect(Math.abs(width(bar(t)[2]!) - W / 80) < 0.01).toBe(true); expect(Math.abs(width(bar(t)[3]!) - (W * 79) / 80) < 0.01).toBe(true)
+  expect(src(head)).toMatch(/<title>worker 1 needs you, worker 2 in progress, /)
+  expect(String(inner(head).alt)).toMatch(/\. Agents: worker 1 needs you, worker 2 in progress, /)
+  // Forty or fewer: a segment each, and no list.
+  const few = paneTree(withAgents(v, a => a.slice(0, 40)))
+  expect(bar(few).length).toBeGreaterThanOrEqual(40); expect(src(find(few, 'head'))).not.toContain('<title>')
+})
+
+test('pane: "+N more" presses to show its section first, with a hover and an alt that says so; once pressed it says the pane holds no more', () => {
+  const v = paneViewOf('manyAgents'), more = find(paneTree(v), 'more-running')!
+  expect(inner(more)).toMatchObject({ press: 'more:running', hover: true, height: 24 })
+  expect(String(inner(more).alt)).toMatch(/^\d+ more agents\. Shows them$/)
+  const pressed = find(paneTree({ ...v, ui: { ...v.ui, more: ['running'] } }), 'more-running')!
+  expect(inner(pressed).press).toBeUndefined(); expect(inner(pressed).hover).toBeUndefined()
+  expect(String(inner(pressed).alt)).toMatch(/^\d+ more agents, more than the pane can draw$/)
+  // Its words change too, so a press that shows no more does not read as one still to make.
+  expect(words(pressed)).toMatch(/^\+\d+ more, too many to show$/); expect(words(more)).toMatch(/^\+\d+ more$/)
+  // One more is one agent.
+  const ones = Array.from({ length: v.crew.agents.length }, (_, k) => find(paneTree(withAgents(v, a => a.slice(0, a.length - k))), 'more-running')).filter(m => m && /^1 /.test(String(inner(m).alt)))
+  expect(ones.length).toBeGreaterThan(0); expect(String(inner(ones[0]!).alt)).toBe('1 more agent. Shows them')
+})
+
+test('pane: the helpers toggle is a 24px hit target; its drawing keeps its place', () => {
+  const k = find(paneTree(paneViewOf('hydra')), 'kids-rev')!
+  expect(inner(k).height).toBe(24); expect(src(k)).toMatch(/height="24" viewBox="0 0 [\d.]+ 24"/)
+  expect(src(k)).toContain('transform="translate(48 6)')
 })
 
 test('pane: a folded toggle names the helpers that need you in er', () => {
@@ -931,6 +966,19 @@ test('pane: a cut session question keeps its full words in a title; a whole one 
   const tip = (cols: number) => src(find(paneTree(paneViewOf('sessionNeed', { columns: cols })), 'session')).match(/<title>([^<]*)<\/title>/)?.[1]
   expect(unescape(tip(28)!)).toBe(QUESTION)
   expect(tip(52)).toBeUndefined()
+})
+
+test('pane: a session question wraps over both lines at every width, a long path too; a cut one keeps its words in the title and the alt', () => {
+  const qs = [QUESTION, 'plugin/hooks/pane/very-long-file-name-for-the-layout-engine.ts: may I delete it and its tests?', 'Delete supercalifragilisticexpialidocious-and-then-some-more?']
+  for (const q of qs) for (let columns = 28; columns <= 60; columns++) {
+    const v = paneViewOf('sessionNeed', { columns }), row = find(paneTree({ ...v, crew: { ...v.crew, sessionNeed: { ...v.crew.sessionNeed!, question: q } } }), 'session')!
+    const lines = [...src(row).matchAll(/<text x="[\d.]+" y="(37|53)" class="er" font-size="12" font-weight="600">([^<]*)<\/text>/g)].map(m => unescape(m[2]!))
+    const whole = lines.join(' ') === q || lines.join('') === q
+    // Two lines, unless the question fits on one; never a first line left empty.
+    expect([columns, q, lines.length]).toEqual([columns, q, whole && lines.length === 1 ? 1 : 2])
+    expect(String(inner(row).alt)).toContain(q)
+    if (!whole) expect(unescape(src(row).match(/<title>([^<]*)<\/title>/)?.[1] ?? '')).toBe(q)
+  }
 })
 
 test('pane: the session row sits with the waiting agents by wait and takes the one ring when it waited longest', () => {

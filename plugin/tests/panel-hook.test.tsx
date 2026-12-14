@@ -73,6 +73,10 @@ const savvy = {
       await $.state.set(ref, (e as unknown as { runs: never }).runs)
       return { result: {} } as never
     })
+    on('tool.call', { tool: 'savvy-need' as never }, async ($, e) => {
+      await $.state.set({ plugin: 'savvy-progress', key: 'need' }, (e as unknown as { need: never }).need)
+      return { result: {} } as never
+    })
     on('tool.call', { tool: 'savvy-flow' }, async ($, e) => {
       await $.state.set({ plugin: 'savvy-progress', key: 'flow' }, (e as unknown as { flow: never }).flow)
       return { result: {} } as never
@@ -408,6 +412,47 @@ test('wiring: ten minutes after the turn ends the view is no longer armed', { pl
   expect(await pulsing()).toBe(true)
   await w.clock.advance(1)
   expect(await pulsing()).toBe(false)
+  await ui.unmount()
+})
+
+test('wiring: a need pulses through the turn and ten idle minutes after it, then goes still; a new turn re-arms it', { plugins: [savvy] }, async ($, on) => {
+  const w = setup(on)
+  await start($)
+  const waiting = { id: 'w1', agentId: 'w1', type: 'implementer', description: 'fix the cache', model: 'claude-opus-5-5', status: 'running', blocked: 'Keep the old key?', startedAt: T0, contextTokens: 0, contextMax: 1, costUsd: 0 }
+  await $.tool.call({ tool: 'savvy-set', runs: [waiting] } as never)
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  const ui = await band($)
+  const pulsing = async () => (await image(ui, 'chips-alert'))!.source.includes('class="s-halo35 pulse"')
+  expect(await pulsing()).toBe(true)
+  await $.turn.complete({ reason: 'answer', answer: '', durationMs: 1_000, isAborted: false, turnId: 'm' } as never)
+  await w.clock.advance(599_000)
+  expect(await pulsing()).toBe(true)
+  // The tick that runs while the agent waits redraws the chip still; it stays red with its question.
+  await w.clock.advance(2_000)
+  expect(await pulsing()).toBe(false)
+  expect((await image(ui, 'chips-alert'))!.source).toContain('class="red"')
+  await $.turn.start({ text: 'go', turnId: 'n' } as never)
+  expect(await pulsing()).toBe(true)
+  await ui.unmount()
+})
+
+test('wiring: a need that arrives eleven idle minutes after the turn beats from its arrival, then goes still ten minutes later', { plugins: [savvy] }, async ($, on) => {
+  const w = setup(on)
+  await start($)
+  await $.turn.start({ text: 'go', turnId: 'm' } as never)
+  await $.turn.complete({ reason: 'answer', answer: '', durationMs: 1_000, isAborted: false, turnId: 'm' } as never)
+  const ui = await band($)
+  await w.clock.advance(11 * 60_000)
+  // It appeared half a minute before savvy wrote it, so its window ends between two minute ticks.
+  await $.tool.call({ tool: 'savvy-need', need: { text: 'Which branch?', since: T0 + 11 * 60_000 - 30_000 } } as never)
+  const pulsing = async () => (await image(ui, 'chips-alert'))!.source.includes('class="s-halo35 pulse"')
+  expect(await pulsing()).toBe(true)
+  await w.clock.advance(569_000)
+  expect(await pulsing()).toBe(true)
+  // The redraw at the need's own expiry draws it still, red with its question, before the minute tick comes round.
+  await w.clock.advance(1_000)
+  expect(await pulsing()).toBe(false)
+  expect((await image(ui, 'chips-alert'))!.source).toContain('class="red"')
   await ui.unmount()
 })
 
